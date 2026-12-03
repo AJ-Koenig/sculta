@@ -324,7 +324,10 @@ pub fn clearance(a: &PolyMesh, b: &PolyMesh) -> ClearanceReport {
     let tris_a = mesh_tris(a);
     let tris_b = mesh_tris(b);
     let (d2, pa, pb) = closest_surfaces(&tris_a, &tris_b, &bbb);
-    let intersecting = d2 < 1e-10 || (d2.is_finite() && bba.overlaps(&bbb, 0.0)
+    let scale = bba.size().len().max(bbb.size().len()).max(1e-12);
+    let contact_eps = (1e-5 * scale).min(1e-5);
+    let contact_eps2 = contact_eps * contact_eps;
+    let intersecting = d2 < contact_eps2 || (d2.is_finite() && bba.overlaps(&bbb, 0.0)
         && (has_contained_component(a, &tris_b, &bbb) || has_contained_component(b, &tris_a, &bba)));
     ClearanceReport {
         min_distance: if intersecting { 0.0 } else { d2.sqrt() },

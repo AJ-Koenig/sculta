@@ -85,20 +85,23 @@ fn tokenize(src: &str) -> Result<Vec<(Tok, usize)>, String> {
             line += 1;
             i += 1;
             if depth == 0 {
-                // Peek ahead: if next non-space/comment char is '|', skip newline (multi-line pipeline!)
-                let mut k = i;
-                while k < chars.len() {
-                    if chars[k] == ' ' || chars[k] == '\t' || chars[k] == '\r' || chars[k] == '\n' {
-                        k += 1;
-                    } else if chars[k] == '#' {
-                        while k < chars.len() && chars[k] != '\n' {
-                            k += 1;
+                // Consume the entire contiguous run of whitespace/newlines/comments in O(N) total
+                // time; if the next real character is '|', suppress the newline (multi-line pipe).
+                while i < chars.len() {
+                    if chars[i] == '\n' {
+                        line += 1;
+                        i += 1;
+                    } else if chars[i] == ' ' || chars[i] == '\t' || chars[i] == '\r' {
+                        i += 1;
+                    } else if chars[i] == '#' {
+                        while i < chars.len() && chars[i] != '\n' {
+                            i += 1;
                         }
                     } else {
                         break;
                     }
                 }
-                if k < chars.len() && chars[k] == '|' {
+                if i < chars.len() && chars[i] == '|' {
                     continue;
                 }
                 out.push((Tok::Newline, line));
@@ -580,20 +583,25 @@ impl<'a> Parser<'a> {
                 self.bump(); // ident
                 self.bump(); // '='
                 let val = self.parse_pipe()?;
-                match val {
-                    Val::Mesh(ref m) => {
+                let stored_val = match val {
+                    Val::Mesh(m) => {
                         if !name.starts_with('_') {
-                            self.scene.set_part(name.clone(), m.clone()).map_err(|e| e.to_string())?;
+                            self.scene.set_part(name.clone(), m).map_err(|e| e.to_string())?;
+                            // Keep Parser::vars synced with the winding-corrected mesh stored in Scene.
+                            Val::Mesh((**self.scene.get_part(&name).map_err(|e| e.to_string())?).clone())
+                        } else {
+                            Val::Mesh(m)
                         }
                     }
                     Val::Num(n) => {
                         if !name.starts_with('_') && n.is_finite() {
                             self.scene.set_scalar(name.clone(), n);
                         }
+                        Val::Num(n)
                     }
-                    _ => {}
-                }
-                self.vars.insert(name, val);
+                    other => other,
+                };
+                self.vars.insert(name, stored_val);
                 return Ok(());
             }
         }
@@ -1226,6 +1234,10 @@ impl<'a> Parser<'a> {
             "rollback" => {
                 let tag = pos.first().or_else(|| kw.get("name")).or_else(|| kw.get("tag")).ok_or(format!("{ctx}: missing tag"))?.as_str(&ctx)?;
                 self.scene.rollback(tag).map_err(|e| format!("{ctx}: {e}"))?;
+                self.vars.clear();
+                for (k, &v) in self.scene.scalars() {
+                    self.vars.insert(k.clone(), Val::Num(v));
+                }
                 return Ok(Val::Bool(true));
             }
             "units" | "unit" => {
@@ -1235,6 +1247,10 @@ impl<'a> Parser<'a> {
             }
             "undo" => {
                 self.scene.undo().map_err(|e| format!("{ctx}: {e}"))?;
+                self.vars.clear();
+                for (k, &v) in self.scene.scalars() {
+                    self.vars.insert(k.clone(), Val::Num(v));
+                }
                 return Ok(Val::Bool(true));
             }
             "del" | "remove" => {
@@ -1245,6 +1261,7 @@ impl<'a> Parser<'a> {
                     .ok_or(format!("{ctx}: missing part name"))?
                     .as_str(&ctx)?;
                 self.scene.remove_part(target).map_err(|e| format!("{ctx}: {e}"))?;
+                self.vars.remove(target);
                 return Ok(Val::Bool(true));
             }
             // Functional call equivalents of pipeline ops: e.g. cut(base, cyl(...)), bevel(nut, top_rim, 0.1)
@@ -1686,12 +1703,28 @@ impl<'a> Parser<'a> {
                     match cv {
                         Val::Bool(true) => Some(55.0),
                         Val::Bool(false) => None,
-                        Val::Num(deg) if *deg > 0.0 => Some(*deg),
-                        _ => None,
+                        Val::Num(deg) if deg.is_finite() && *deg > 0.0 => Some(*deg),
+                        Val::Num(deg) if deg.is_finite() && *deg <= 0.0 => None,
+                        _ => {
+                            return Err(format!(
+                                "{ctx}: invalid crease value (expected bool or finite angle in degrees)"
+                            ))
+                        }
                     }
                 } else {
                     None
                 };
+                let eff_lv = lv.min(4);
+                if self.scene.max_faces_per_part > 0 && eff_lv > 0 {
+                    let corners: usize = mesh.faces.iter().map(|f| f.verts.len()).sum();
+                    let est_faces = corners.saturating_mul(4usize.saturating_pow((eff_lv - 1) as u32));
+                    if est_faces > self.scene.max_faces_per_part {
+                        return Err(format!(
+                            "{ctx}: subsurf({lv}) would produce ~{est_faces} faces, exceeding max_faces_per_part ({})",
+                            self.scene.max_faces_per_part
+                        ));
+                    }
+                }
                 Ok(forma_core::ops::subsurf_catmull_clark_creased(&mesh, lv, crease_deg, op_id))
             }
             "move" | "translate" => {
@@ -1794,7 +1827,7 @@ impl<'a> Parser<'a> {
                 let cnt = whole_count(kw.get("count").or_else(|| kw.get("n")).or_else(|| pos.first()).ok_or(format!("{ctx}: missing count"))?.as_num(&ctx)?, &ctx)?;
                 let step = kw.get("step").or_else(|| pos.get(1)).ok_or(format!("{ctx}: missing step (dx,dy,dz)"))?.as_vec3(&ctx)?;
                 let u = kw.get("union").or_else(|| pos.get(2)).map(|v| v.as_bool(&ctx)).transpose()?.unwrap_or(true);
-                forma_core::ops::array_linear(&mesh, cnt, step, u, op_id).map_err(|e| format!("{ctx}: {e}"))
+                forma_core::ops::array_linear_bounded(&mesh, cnt, step, u, self.scene.max_faces_per_part, op_id).map_err(|e| format!("{ctx}: {e}"))
             }
             "pattern_radial" | "radial" => {
                 let cnt = whole_count(kw.get("count").or_else(|| kw.get("n")).or_else(|| pos.first()).ok_or(format!("{ctx}: missing count"))?.as_num(&ctx)?, &ctx)?;
@@ -1804,13 +1837,12 @@ impl<'a> Parser<'a> {
                     None => (None, None),
                 };
                 let radius = kw.get("r").or_else(|| kw.get("radius")).or(pos_r).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.0);
-                let axis = kw
-                    .get("axis")
-                    .and_then(|v| v.as_str(&ctx).ok())
-                    .and_then(|s| s.chars().next())
-                    .unwrap_or('z');
+                let axis = match kw.get("axis") {
+                    Some(v) => v.as_str(&ctx)?.chars().next().unwrap_or('z'),
+                    None => 'z',
+                };
                 let u = kw.get("union").or(pos_u).map(|v| v.as_bool(&ctx)).transpose()?.unwrap_or(true);
-                forma_core::ops::array_radial_ex(&mesh, cnt, radius, axis, u, op_id).map_err(|e| format!("{ctx}: {e}"))
+                forma_core::ops::array_radial_ex_bounded(&mesh, cnt, radius, axis, u, self.scene.max_faces_per_part, op_id).map_err(|e| format!("{ctx}: {e}"))
             }
             "decimate" | "lod" => {
                 let ratio = kw.get("ratio").or_else(|| pos.first()).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.5);

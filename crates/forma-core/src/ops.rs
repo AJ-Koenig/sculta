@@ -97,6 +97,7 @@ pub fn extrude_faces(
         out.add_face(smallvec![u, v, nv, nu], op_id, Some("wall"));
     }
 
+    out.compact_unused_verts();
     out.ensure_outward_winding();
     Ok(out)
 }
@@ -256,6 +257,7 @@ pub fn inset_faces(
         }
         out.add_face_with_tags(inner_verts, op_id, Some(f.lineage), &inner_tags);
     }
+    out.compact_unused_verts();
     out.ensure_outward_winding();
     Ok(out)
 }
@@ -1558,7 +1560,7 @@ pub fn array_linear(
     array_linear_bounded(mesh, count, step, union_all, 0, op_id)
 }
 
-pub(crate) fn array_linear_bounded(
+pub fn array_linear_bounded(
     mesh: &PolyMesh,
     count: usize,
     step: Vec3,
@@ -1625,7 +1627,7 @@ pub fn array_radial_ex(
     array_radial_ex_bounded(mesh, count, radius, axis, union_all, 0, op_id)
 }
 
-pub(crate) fn array_radial_ex_bounded(
+pub fn array_radial_ex_bounded(
     mesh: &PolyMesh,
     count: usize,
     radius: f64,
@@ -1812,7 +1814,11 @@ pub fn decimate_mesh(
         best_pt: Vec3,
     }
     impl PartialEq for EdgeItem {
-        fn eq(&self, other: &Self) -> bool { self.cost == other.cost && self.u == other.u && self.v == other.v }
+        fn eq(&self, other: &Self) -> bool {
+            self.cost.total_cmp(&other.cost) == Ordering::Equal
+                && self.u == other.u
+                && self.v == other.v
+        }
     }
     impl Eq for EdgeItem {}
     impl PartialOrd for EdgeItem {

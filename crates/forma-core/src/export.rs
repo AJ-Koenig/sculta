@@ -301,10 +301,10 @@ pub fn write_glb_bytes_with_unit(mesh: &PolyMesh, yup: bool, unit: Unit) -> Resu
             if i > 0 {
                 s.push(',');
             }
-            let escaped = mat.name.replace('\\', "\\\\").replace('"', "\\\"");
+            let name_json = serde_json::to_string(&mat.name).unwrap_or_else(|_| "\"mat\"".to_string());
             s.push_str(&format!(
-                r#"{{"name":"{}","pbrMetallicRoughness":{{"baseColorFactor":[{},{},{},{}],"metallicFactor":{},"roughnessFactor":{}}}}}"#,
-                escaped,
+                r#"{{"name":{},"pbrMetallicRoughness":{{"baseColorFactor":[{},{},{},{}],"metallicFactor":{},"roughnessFactor":{}}}}}"#,
+                name_json,
                 mat.color[0], mat.color[1], mat.color[2], mat.color[3],
                 mat.metallic, mat.roughness
             ));

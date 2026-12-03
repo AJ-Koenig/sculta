@@ -1035,17 +1035,54 @@ pub fn unwrap_lscm(mesh: &mut PolyMesh, angle_deg: f64, margin: f32) -> Result<U
     let sizes: Vec<(f64, f64)> = charts.iter().map(|c| (c.w, c.h)).collect();
     let total_rect_area: f64 = sizes.iter().map(|(w, h)| w * h).sum();
     let max_dim: f64 = sizes.iter().map(|(w, h)| w.max(*h)).fold(0.0, f64::max);
-    let m_frac = (margin as f64).clamp(0.0, 0.05);
+    // Guard NaN/non-finite margins and cap fractional margin so N * m_frac^2 <= 0.45,
+    // guaranteeing finite-bin packing feasibility even for >400 charts.
+    let mut m_frac = if margin.is_finite() {
+        (margin as f64).clamp(0.0, 0.05)
+    } else {
+        0.0
+    };
+    if !sizes.is_empty() && m_frac > 0.0 {
+        let max_feasible = (0.45 / sizes.len() as f64).sqrt();
+        if m_frac > max_feasible {
+            m_frac = max_feasible;
+        }
+    }
 
     // Multi-strategy MaxRects binary search
     let mut lo = total_rect_area.sqrt().max(max_dim) * 0.96;
     let mut hi = (total_rect_area.sqrt() * 2.5).max(max_dim * 2.0) + 1e-4;
+    let mut grow_steps = 0usize;
     while try_pack_maxrects(&sizes, hi, hi * m_frac).is_none() {
         hi *= 1.5;
+        grow_steps += 1;
+        if !hi.is_finite() || grow_steps >= 64 {
+            // Fall back to zero padding with a guaranteed finite shelf bound
+            m_frac = 0.0;
+            hi = (sizes.iter().map(|(w, h)| w.max(*h)).sum::<f64>()).max(1e-3) * 1.1;
+            break;
+        }
     }
     // Pack with `bin + pad` virtual space so outer edges don't waste an extra full margin,
     // while keeping strict >= margin separation between every pair of islands!
-    let mut mr_pack = try_pack_maxrects(&sizes, hi + hi * m_frac, hi * m_frac).unwrap();
+    let mut mr_pack = try_pack_maxrects(&sizes, hi + hi * m_frac, hi * m_frac)
+        .or_else(|| {
+            m_frac = 0.0;
+            let safe_hi = (sizes.iter().map(|(w, h)| w.max(*h)).sum::<f64>()).max(1e-3) * 1.1;
+            hi = safe_hi;
+            try_pack_maxrects(&sizes, safe_hi, 0.0)
+        })
+        .unwrap_or_else(|| {
+            // Ultimate non-panicking strip fallback
+            let mut x = 0.0;
+            let mut out = Vec::with_capacity(sizes.len());
+            for &(w, _h) in &sizes {
+                out.push((x, 0.0, false));
+                x += w;
+            }
+            hi = x.max(max_dim).max(1e-4);
+            out
+        });
     let mut best_bin = hi;
     for _ in 0..16 {
         let mid = 0.5 * (lo + hi);

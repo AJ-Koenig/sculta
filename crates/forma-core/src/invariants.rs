@@ -69,6 +69,7 @@ impl MeshInvariants {
         // Single-pass half-edge collection, face area/tri count, and signed volume!
         let mut half_edges: Vec<(u32, u32, u32, i8)> = Vec::with_capacity(faces * 4);
         let mut degenerate_faces = 0usize;
+        let mut topo_invalid_faces = 0usize;
         let mut tris = 0usize;
         let mut vol6 = 0.0f64;
         let mut surface_area = 0.0f64;
@@ -102,19 +103,25 @@ impl MeshInvariants {
                 }
             } else {
                 degenerate_faces += 1;
+                topo_invalid_faces += 1;
             }
             let fi32 = fi as u32;
+            let mut face_edges = 0usize;
             for i in 0..n {
                 let u = fv[i];
                 let v = fv[(i + 1) % n];
                 if u == v {
                     continue;
                 }
+                face_edges += 1;
                 if u < v {
                     half_edges.push((u as u32, v as u32, fi32, 1));
                 } else {
                     half_edges.push((v as u32, u as u32, fi32, -1));
                 }
+            }
+            if n >= 3 && face_edges < 3 {
+                topo_invalid_faces += 1;
             }
         }
 
@@ -134,14 +141,21 @@ impl MeshInvariants {
             let f0 = half_edges[i].2;
             let mut j = i + 1;
             let mut dir_sum = half_edges[i].3 as i32;
+            let mut intra_face_self_pair = false;
             while j < m && half_edges[j].0 == u && half_edges[j].1 == v {
                 dir_sum += half_edges[j].3 as i32;
+                if half_edges[j].2 == f0 {
+                    intra_face_self_pair = true;
+                }
                 dsu_union(&mut parent, f0, half_edges[j].2);
                 j += 1;
             }
             edges += 1;
             let run = j - i;
-            if run == 1 {
+            if intra_face_self_pair {
+                non_manifold_edges += 1;
+                consistent_winding = false;
+            } else if run == 1 {
                 boundary_edges += 1;
             } else if run == 2 {
                 if dir_sum != 0 {
@@ -163,8 +177,12 @@ impl MeshInvariants {
 
         let euler = (verts as i64) - (edges as i64) + (faces as i64);
         let signed_volume = vol6 / 6.0;
-        let watertight =
-            faces > 0 && boundary_edges == 0 && non_manifold_edges == 0 && nan_verts == 0 && consistent_winding;
+        let watertight = faces > 0
+            && topo_invalid_faces == 0
+            && boundary_edges == 0
+            && non_manifold_edges == 0
+            && nan_verts == 0
+            && consistent_winding;
         let genus = if watertight {
             ((2 * (components as i64) - euler) / 2).max(0)
         } else {

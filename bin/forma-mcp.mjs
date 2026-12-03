@@ -75,7 +75,7 @@ async function handleToolCall(engine, session, name, args) {
       if (typeof args?.code !== "string") {
         return [true, "ERR: missing 'code' string"];
       }
-      const strict = args.strict === undefined ? true : Boolean(args.strict);
+      const strict = args.strict == null ? true : Boolean(args.strict);
       const obs = session.eval(args.code, { strict });
       return [false, obs.text];
     }
@@ -165,10 +165,10 @@ async function handleToolCall(engine, session, name, args) {
 }
 
 async function runServer() {
-  const engine = await loadForma();
+  let engine = await loadForma();
   const specPipe = engine.spec({ dialect: "pipe", gbnf: false });
   const tools = buildToolsSchema(specPipe);
-  const session = engine.createSession();
+  let session = engine.createSession();
 
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
   const send = (obj) => process.stdout.write(JSON.stringify(obj) + "\n");
@@ -189,6 +189,7 @@ async function runServer() {
       continue;
     }
 
+    if (!req || typeof req !== "object" || Array.isArray(req)) continue;
     if (req.id === undefined) continue;
     const { id, method } = req;
 
@@ -210,6 +211,10 @@ async function runServer() {
       const name = req.params?.name ?? "";
       const args = req.params?.arguments ?? {};
       const [isError, text] = await handleToolCall(engine, session, name, args);
+      if (engine._trapped) {
+        engine = await loadForma(undefined, { fresh: true });
+        session = engine.createSession();
+      }
       send({
         jsonrpc: "2.0",
         id,

@@ -554,6 +554,9 @@ impl PolyMesh {
     pub fn flip_winding(&mut self) {
         for f in &mut self.faces {
             f.verts.reverse();
+            if f.uvs.len() == f.verts.len() {
+                f.uvs.reverse();
+            }
         }
     }
 

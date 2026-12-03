@@ -9,7 +9,7 @@
 use forma_core::Scene;
 use forma_lang::{eval_script, spec_topic, Dialect, SPEC_PIPE};
 use serde_json::{json, Value};
-use std::io::{self, BufRead, Write};
+use std::io::{self, Write};
 use std::path::PathBuf;
 
 fn tools_schema() -> Value {
@@ -208,14 +208,23 @@ fn handle_tool_call(scene: &mut Scene, name: &str, args: &Value) -> (bool, Strin
     }
 }
 
+fn write_line(out: &io::Stdout, payload: &Value) -> bool {
+    let mut lock = io::BufWriter::new(out.lock());
+    writeln!(lock, "{payload}").is_ok() && lock.flush().is_ok()
+}
+
 fn main() {
     let stdin = io::stdin();
     let stdout = io::stdout();
-    let mut out = io::BufWriter::new(stdout.lock());
     let mut scene = Scene::new();
 
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
+    loop {
+        let mut line = String::new();
+        match stdin.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(_) => break,
+        }
         let trimmed = line.trim();
         if trimmed.is_empty() {
             continue;
@@ -228,8 +237,9 @@ fn main() {
                     "id": null,
                     "error": { "code": -32700, "message": format!("parse error: {e}") }
                 });
-                let _ = writeln!(out, "{err}");
-                let _ = out.flush();
+                if !write_line(&stdout, &err) {
+                    break;
+                }
                 continue;
             }
         };
@@ -263,7 +273,21 @@ fn main() {
                 let params = req.get("params").cloned().unwrap_or(json!({}));
                 let name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
                 let args = params.get("arguments").cloned().unwrap_or(json!({}));
-                let (is_err, text) = handle_tool_call(&mut scene, name, &args);
+                // Neither stdin nor stdout lock is held across handle_tool_call (avoids lock-order
+                // deadlock with scoped worker threads in boolean.rs), and panics are isolated.
+                let (is_err, text) = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    handle_tool_call(&mut scene, name, &args)
+                })) {
+                    Ok(res) => res,
+                    Err(payload) => {
+                        let msg = payload
+                            .downcast_ref::<&str>()
+                            .copied()
+                            .or_else(|| payload.downcast_ref::<String>().map(|s| s.as_str()))
+                            .unwrap_or("internal panic");
+                        (true, format!("ERR: internal panic in tool '{name}': {msg}"))
+                    }
+                };
                 json!({
                     "jsonrpc": "2.0",
                     "id": id,
@@ -280,7 +304,8 @@ fn main() {
             }),
         };
 
-        let _ = writeln!(out, "{resp}");
-        let _ = out.flush();
+        if !write_line(&stdout, &resp) {
+            break;
+        }
     }
 }

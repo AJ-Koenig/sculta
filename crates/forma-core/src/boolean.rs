@@ -218,7 +218,8 @@ impl TriBvh {
             stack.push(0);
             while let Some(ni) = stack.pop() {
                 let node = &self.nodes[ni as usize];
-                if !ray_hits_aabb(p, inv_dir, &node.aabb) {
+                let node_pad = 1e-4_f64.max(1e-5 * node.aabb.size().len());
+                if !ray_hits_aabb_padded(p, inv_dir, &node.aabb, node_pad) {
                     continue;
                 }
                 if node.count > 0 {
@@ -226,7 +227,8 @@ impl TriBvh {
                     let e = s + node.count as usize;
                     for &ti in &self.indices[s..e] {
                         let t = &tris[ti as usize];
-                        if !ray_hits_aabb_padded(p, inv_dir, &t.aabb, 1e-4) {
+                        let tri_pad = 1e-4_f64.max(1e-5 * t.aabb.size().len());
+                        if !ray_hits_aabb_padded(p, inv_dir, &t.aabb, tri_pad) {
                             continue;
                         }
                         match ray_tri_intersect(p, ray_dir, t.v[0], t.v[1], t.v[2]) {
@@ -255,6 +257,7 @@ impl TriBvh {
     }
 }
 
+#[allow(dead_code)]
 #[inline]
 fn ray_hits_aabb(p: Vec3, inv_d: Vec3, bb: &Aabb) -> bool {
     // Since inv_d > 0 on all 3 axes, tmin/tmax are branchless!
@@ -2688,7 +2691,8 @@ fn overlap_pass(
             'walk: while let Some(ni) = stack.pop() {
                 work += 1;
                 let node = &bvh.nodes[ni as usize];
-                if !ray_hits_aabb(p, inv_dir, &node.aabb) {
+                let node_pad = 1e-4_f64.max(1e-5 * node.aabb.size().len());
+                if !ray_hits_aabb_padded(p, inv_dir, &node.aabb, node_pad) {
                     continue;
                 }
                 if node.count > 0 {
@@ -2700,7 +2704,8 @@ fn overlap_pass(
                         if cj == ci || comp_vols[cj] <= 1e-12 {
                             continue;
                         }
-                        if !ray_hits_aabb_padded(p, inv_dir, &t.aabb, 1e-4) {
+                        let tri_pad = 1e-4_f64.max(1e-5 * t.aabb.size().len());
+                        if !ray_hits_aabb_padded(p, inv_dir, &t.aabb, tri_pad) {
                             continue;
                         }
                         match ray_tri_intersect(p, *ray_dir, t.v[0], t.v[1], t.v[2]) {

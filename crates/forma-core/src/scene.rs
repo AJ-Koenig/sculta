@@ -41,6 +41,15 @@ struct SceneSnapshot {
     unit: Unit,
 }
 
+/// Full transactional savepoint for `eval_script`, isolated from `undo_stack` and `snapshots`
+/// so in-script `undo()`, `rollback()`, and `checkpoint()` cannot corrupt error recovery.
+#[derive(Debug, Clone)]
+pub struct SceneTransaction {
+    pre_snapshot: SceneSnapshot,
+    snapshots: BTreeMap<String, SceneSnapshot>,
+    undo_stack: Vec<SceneSnapshot>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Observation {
     pub ok: bool,
@@ -118,12 +127,13 @@ impl Scene {
 
     /// Attach an in-memory binary asset (e.g. `.glb`, `.obj`, `.stl`) for zero-disk `load("name")` in servers/WASM.
     pub fn insert_asset(&mut self, name: impl Into<String>, bytes: Vec<u8>) {
-        if self.assets.len() >= 32 {
+        let key = name.into();
+        if !self.assets.contains_key(&key) && self.assets.len() >= 32 {
             if let Some(first) = self.assets.keys().next().cloned() {
                 self.assets.remove(&first);
             }
         }
-        self.assets.insert(name.into(), bytes);
+        self.assets.insert(key, bytes);
     }
 
     /// Load a mesh from attached in-memory assets or (if `allow_fs_import`) from disk,
@@ -291,14 +301,50 @@ impl Scene {
             .ok_or_else(|| SceneError::UnknownPart(name.to_string(), self.part_list_str()))
     }
 
-    pub fn push_undo(&mut self) {
-        self.undo_stack.push(SceneSnapshot {
+    fn capture_snapshot(&self) -> SceneSnapshot {
+        SceneSnapshot {
             parts: self.parts.clone(),
             scalars: self.scalars.clone(),
             last_modified: self.last_modified.clone(),
             op_counter: self.op_counter,
             unit: self.unit,
-        });
+        }
+    }
+
+    pub fn begin_transaction(&self) -> SceneTransaction {
+        SceneTransaction {
+            pre_snapshot: self.capture_snapshot(),
+            snapshots: self.snapshots.clone(),
+            undo_stack: self.undo_stack.clone(),
+        }
+    }
+
+    pub fn commit_transaction(&mut self, tx: SceneTransaction) {
+        // Push the pre-eval snapshot onto undo_stack unless the script already shrank undo_stack
+        // (e.g. standalone `eval("undo()")`), in which case preserve the user's explicit undo.
+        if self.undo_stack.len() >= tx.undo_stack.len() {
+            self.undo_stack.push(tx.pre_snapshot);
+            if self.undo_stack.len() > 64 {
+                self.undo_stack.remove(0);
+            }
+        }
+    }
+
+    pub fn abort_transaction(&mut self, tx: SceneTransaction) {
+        self.parts = tx.pre_snapshot.parts;
+        self.scalars = tx.pre_snapshot.scalars;
+        self.last_modified = tx.pre_snapshot.last_modified;
+        self.op_counter = tx.pre_snapshot.op_counter;
+        self.unit = tx.pre_snapshot.unit;
+        self.snapshots = tx.snapshots;
+        self.undo_stack = tx.undo_stack;
+        self.query_notes.clear();
+        self.eval_warnings.clear();
+    }
+
+    pub fn push_undo(&mut self) {
+        let snap = self.capture_snapshot();
+        self.undo_stack.push(snap);
         if self.undo_stack.len() > 64 {
             self.undo_stack.remove(0);
         }
@@ -310,16 +356,8 @@ impl Scene {
                 self.snapshots.remove(&oldest);
             }
         }
-        self.snapshots.insert(
-            name.to_string(),
-            SceneSnapshot {
-                parts: self.parts.clone(),
-                scalars: self.scalars.clone(),
-                last_modified: self.last_modified.clone(),
-                op_counter: self.op_counter,
-                unit: self.unit,
-            },
-        );
+        let snap = self.capture_snapshot();
+        self.snapshots.insert(name.to_string(), snap);
     }
 
     pub fn rollback(&mut self, name: &str) -> Result<(), SceneError> {
@@ -334,6 +372,8 @@ impl Scene {
         self.last_modified = snap.last_modified;
         self.op_counter = snap.op_counter;
         self.unit = snap.unit;
+        self.query_notes.clear();
+        self.eval_warnings.clear();
         Ok(())
     }
 
@@ -344,6 +384,8 @@ impl Scene {
         self.last_modified = snap.last_modified;
         self.op_counter = snap.op_counter;
         self.unit = snap.unit;
+        self.query_notes.clear();
+        self.eval_warnings.clear();
         Ok(())
     }
 

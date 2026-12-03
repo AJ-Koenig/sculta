@@ -43,15 +43,16 @@ pub fn eval_script(scene: &mut Scene, dialect: Dialect, src: &str) -> Result<Obs
         }
         map
     };
+    let tx = scene.begin_transaction();
     scene.take_notes();
     scene.take_warnings();
-    scene.push_undo();
     let res = match dialect {
         Dialect::Pipe => pipeline::eval_pipe(scene, src),
         Dialect::Compact => compact::eval_compact(scene, src),
     };
     match res {
         Ok(()) => {
+            scene.commit_transaction(tx);
             #[cfg(not(target_arch = "wasm32"))]
             let ms = t0.elapsed().as_secs_f64() * 1000.0;
             #[cfg(target_arch = "wasm32")]
@@ -59,7 +60,7 @@ pub fn eval_script(scene: &mut Scene, dialect: Dialect, src: &str) -> Result<Obs
             Ok(scene.observe(ms, Some(&prev)))
         }
         Err(err) => {
-            let _ = scene.undo();
+            scene.abort_transaction(tx);
             Err(err)
         }
     }
