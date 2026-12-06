@@ -2,10 +2,10 @@ use forma_core::primitives::{make_box, make_sphere, make_torus};
 use forma_core::Scene;
 use forma_gamedev::{
     analyze_vertex_cache, audit_game_scene, bake_vertex_colors, build_vertex_fetch_remap,
-    compile_game_scene, compute_triangle_tangents, convex_hull_3d, generate_colliders,
-    generate_lightmap_uv1, generate_lod_chain, mcp, measure_texel_density, optimize_vertex_cache,
-    project_box_uv0, BakeOptions, ColliderKind, CompileOptions, GameEngine, LodOptions, PivotMode,
-    QaOptions, SocketSpec,
+    compile_game_scene, compute_triangle_tangents, convex_hull_3d, decimate_hullyeah_qem,
+    generate_colliders, generate_lightmap_uv1, generate_lod_chain, mcp, measure_texel_density,
+    optimize_vertex_cache, project_box_uv0, unwrap_hullyeah_atlas, BakeOptions, ColliderKind,
+    CompileOptions, GameEngine, LodOptions, PivotMode, QaOptions, SocketSpec, Uv0Mode,
 };
 use forma_lang::{eval_script, Dialect};
 use serde_json::{json, Value};
@@ -498,4 +498,116 @@ fn cli_binary_presets_check_and_compile() {
         .output()
         .expect("run failing check");
     assert_eq!(fail_out.status.code(), Some(3));
+}
+
+#[test]
+fn hullyeah_uv_atlas_merges_charts_with_high_coverage_and_low_texel_cv() {
+    let mut scene = Scene::new();
+    eval_script(
+        &mut scene,
+        Dialect::Pipe,
+        r#"
+        arch = box(3.0, 0.8, 2.8) | cut(box(1.6, 1.4, 2.0) | move(0, 0, -0.4)) | bevel("all", 0.04) | move(0, 0, 1.4)
+        "#,
+    )
+    .expect("eval beveled arch");
+    let mesh = scene.get_part("arch").expect("arch part");
+
+    let (uvs, rep) = unwrap_hullyeah_atlas(mesh, 45.0, 512, 4.0);
+    assert!(rep.in_unit_bounds, "Hullyeah UV atlas out of [0,1]^2");
+    assert_eq!(rep.overlapping_charts, 0, "Hullyeah UV atlas overlapped");
+    assert!(
+        rep.utilization >= 0.45,
+        "expected Hullyeah OBB+MaxRects atlas coverage >= 45%, got {:.1}%",
+        rep.utilization * 100.0
+    );
+    assert!(
+        rep.texel_cv <= 0.25,
+        "expected low texel CV <= 0.25, got {:.3}",
+        rep.texel_cv
+    );
+    // Coherent flood-fill + island absorption should produce far fewer charts than raw faces
+    assert!(
+        rep.chart_count < mesh.faces.len(),
+        "expected merged charts ({}) < raw faces ({})",
+        rep.chart_count,
+        mesh.faces.len()
+    );
+    assert_eq!(uvs.len(), mesh.faces.len());
+
+    // Also verify Uv0Mode::Atlas compiles cleanly through compile_game_scene
+    let mut opts = CompileOptions::for_engine(GameEngine::Godot, "arch_atlas");
+    opts.uv0_mode = Uv0Mode::Atlas;
+    let compiled = compile_game_scene(&scene, &opts).expect("compile atlas uv0");
+    let glb_json = parse_glb_json(&compiled.glb);
+    let attrs = glb_json["meshes"][0]["primitives"][0]["attributes"]
+        .as_object()
+        .expect("attrs");
+    assert!(attrs.contains_key("TEXCOORD_0"));
+    assert!(attrs.contains_key("TEXCOORD_1"));
+    assert!(attrs.contains_key("TANGENT"));
+}
+
+#[test]
+fn hullyeah_qem_lod_preserves_materials_silhouette_and_low_hausdorff() {
+    let mut scene = Scene::new();
+    eval_script(
+        &mut scene,
+        Dialect::Pipe,
+        r#"
+        dome = sphere(0.95, 28) | move(0, 0, 1.35) | mat("ceramic", color=(0.86, 0.88, 0.92), roughness=0.3)
+        ring = torus(1.15, 0.18, 28) | move(0, 0, 1.35) | mat("cobalt", color=(0.18, 0.52, 0.92), metallic=0.8)
+        base = cyl(0.8, 0.45, 24) | move(0, 0, 0.225) | mat("slate", color=(0.24, 0.27, 0.32), metallic=0.7)
+        "#,
+    )
+    .expect("eval multi-material beacon");
+    let names = scene.part_names();
+    let refs: Vec<_> = names
+        .iter()
+        .map(|n| scene.get_part(n).expect("part").as_ref())
+        .collect();
+    let merged = forma_gamedev::merge_parts_non_boolean(&refs);
+
+    let levels = generate_lod_chain(
+        "beacon",
+        &merged,
+        &LodOptions {
+            ratios: vec![0.5, 0.25],
+            engine: GameEngine::Unreal,
+        },
+    )
+    .expect("hullyeah qem lod chain");
+
+    assert_eq!(levels.len(), 3);
+    assert!(levels[1].summary.triangle_count < levels[0].summary.triangle_count);
+    assert!(levels[2].summary.triangle_count < levels[1].summary.triangle_count);
+
+    for lvl in &levels {
+        assert!(lvl.summary.watertight, "{} must remain watertight", lvl.summary.name);
+        assert!(
+            lvl.summary.hausdorff_pct < 3.5,
+            "{} Hausdorff spike too high: {:.2}%",
+            lvl.summary.name,
+            lvl.summary.hausdorff_pct
+        );
+        assert!(
+            lvl.summary.volume_error_pct < 5.0,
+            "{} volume drift too high: {:.2}%",
+            lvl.summary.name,
+            lvl.summary.volume_error_pct
+        );
+        // Verify all 3 material IDs survive across LOD0, LOD1, LOD2!
+        let distinct_mats: std::collections::HashSet<u16> =
+            lvl.mesh.faces.iter().map(|f| f.mat_id).collect();
+        assert_eq!(
+            distinct_mats.len(),
+            3,
+            "{} lost material slots during decimation",
+            lvl.summary.name
+        );
+    }
+
+    // Direct decimate_hullyeah_qem API check
+    let dec = decimate_hullyeah_qem(&merged, 400).expect("direct qem decimate");
+    assert!(forma_core::MeshInvariants::compute(&dec).is_valid_solid());
 }

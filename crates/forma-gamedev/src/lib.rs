@@ -8,6 +8,8 @@ pub mod lod;
 pub mod mcp;
 pub mod pack_glb;
 pub mod qa;
+pub mod qem_policy;
+pub mod uv_policy;
 pub mod uvs;
 pub mod vcache;
 pub mod vcolor;
@@ -17,7 +19,7 @@ pub use collider::{
     GeneratedCollider,
 };
 pub use engine::{ColliderNamingKind, EnginePreset, GameEngine, PivotMode, SocketSpec};
-pub use lod::{generate_lod_chain, LodLevel, LodOptions, LodSummary};
+pub use lod::{decimate_hullyeah_qem, generate_lod_chain, LodLevel, LodOptions, LodSummary};
 pub use pack_glb::{
     compile_game_mesh, compile_game_scene, merge_parts_non_boolean, CompileOptions, CompileReport,
     CompiledGameAsset,
@@ -25,7 +27,7 @@ pub use pack_glb::{
 pub use qa::{audit_game_mesh, audit_game_scene, GameQaReport, QaCheck, QaOptions, QaStats, QaStatus};
 pub use uvs::{
     apply_box_uv0, compute_triangle_tangents, generate_lightmap_uv1, measure_texel_density,
-    project_box_uv0, LightmapUv1Report, TexelDensityReport,
+    project_box_uv0, unwrap_hullyeah_atlas, LightmapUv1Report, TexelDensityReport, Uv0Mode,
 };
 pub use vcache::{
     analyze_vertex_cache, build_vertex_fetch_remap, optimize_vertex_cache, VertexCacheStats,

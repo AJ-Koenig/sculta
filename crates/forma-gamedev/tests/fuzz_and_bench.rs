@@ -13,7 +13,7 @@ use forma_gamedev::{
     build_vertex_fetch_remap, compile_game_mesh, compile_game_scene, compute_triangle_tangents,
     convex_hull_3d, generate_colliders, generate_lightmap_uv1, generate_lod_chain, mcp,
     measure_texel_density, optimize_vertex_cache, project_box_uv0, BakeOptions, ColliderKind,
-    CompileOptions, GameEngine, LodOptions, PivotMode, QaOptions, SocketSpec,
+    CompileOptions, GameEngine, LodOptions, PivotMode, QaOptions, SocketSpec, Uv0Mode,
 };
 use forma_lang::{eval_script, Dialect};
 use serde_json::{json, Value};
@@ -216,6 +216,11 @@ fn fuzz_150_randomized_game_assets_zero_panics_zero_nans() {
 
         let mut opts = CompileOptions::for_engine(engine, format!("fuzz_{i}"));
         opts.pivot = pivot;
+        opts.uv0_mode = if i % 3 == 0 {
+            Uv0Mode::Atlas
+        } else {
+            Uv0Mode::Box
+        };
         opts.box_uv_meters = Some(rng.f64_range(0.25, 4.0));
         opts.generate_uv1 = i % 2 == 0;
         opts.uv1_res = if i % 3 == 0 { 256 } else { 512 };
@@ -478,22 +483,22 @@ fn benchmark_gamedev_pipeline_suite() {
         },
     ];
 
-    println!("\n=== forma-gamedev Pipeline Benchmark Suite ===");
+    println!("\n=== forma-gamedev Pipeline Benchmark Suite (Hullyeah UV + QEM LOD) ===");
     println!(
-        "{:<18} | {:>6} | {:>5} | {:>7} | {:>7} | {:>7} | {:>7} | {:>7} | {:>11} | {:>5} | {:>7}",
+        "{:<18} | {:>5} | {:>4} | {:>6} | {:>12} | {:>6} | {:>6} | {:>11} | {:>9} | {:>5} | {:>6}",
         "asset",
         "tris",
-        "draws",
-        "uv0_ms",
+        "drw",
         "uv1_ms",
+        "uv1_cov/ch",
         "vc_ms",
-        "ao_ms",
-        "col_ms",
+        "lod_ms",
         "acmr",
+        "lod_haus%",
         "hulls",
         "glb_kb"
     );
-    println!("{}", "-".repeat(118));
+    println!("{}", "-".repeat(122));
 
     let mut json_rows = Vec::new();
 
@@ -592,18 +597,23 @@ fn benchmark_gamedev_pipeline_suite() {
 
         let _ = verify_glb_binary_and_buffers(&compiled.glb);
 
+        let max_haus = lods
+            .iter()
+            .map(|l| l.summary.hausdorff_pct)
+            .fold(0.0_f64, f64::max);
         println!(
-            "{:<18} | {:>6} | {:>5} | {:>7.2} | {:>7.2} | {:>7.2} | {:>7.2} | {:>7.2} | {:>4.2} -> {:>4.2} | {:>5} | {:>7.1}",
+            "{:<18} | {:>5} | {:>4} | {:>6.2} | {:>5.1}%/{:>4}ch | {:>6.2} | {:>6.2} | {:>4.2} -> {:>4.2} | {:>8.2}% | {:>5} | {:>6.1}",
             a.label,
             compiled.report.lod0_triangles,
             compiled.report.draw_calls_lod0,
-            uv0_ms,
             uv1_ms,
+            uv1_rep.utilization * 100.0,
+            uv1_rep.chart_count,
             vc_ms,
-            ao_ms,
-            col_ms,
+            lod_ms,
             vc_before.acmr,
             vc_after.acmr,
+            max_haus,
             col_rep.hull_count,
             compiled.glb.len() as f64 / 1024.0
         );
@@ -616,6 +626,8 @@ fn benchmark_gamedev_pipeline_suite() {
             "uv0_ms": uv0_ms,
             "uv1_ms": uv1_ms,
             "uv1_util": uv1_rep.utilization,
+            "uv1_charts": uv1_rep.chart_count,
+            "uv1_texel_cv": uv1_rep.texel_cv,
             "texel_variance": td.variance_ratio,
             "vc_ms": vc_ms,
             "acmr_before": vc_before.acmr,
@@ -624,6 +636,8 @@ fn benchmark_gamedev_pipeline_suite() {
             "ao_ms": ao_ms,
             "col_ms": col_ms,
             "lod_ms": lod_ms,
+            "lod_max_hausdorff_pct": max_haus,
+            "lod_max_vol_err_pct": lods.iter().map(|l| l.summary.volume_error_pct).fold(0.0_f64, f64::max),
             "full_compile_ms": full_ms,
             "hulls": col_rep.hull_count,
             "tightness": col_rep.tightness_ratio,

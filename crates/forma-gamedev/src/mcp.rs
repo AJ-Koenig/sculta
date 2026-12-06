@@ -14,6 +14,7 @@ use crate::engine::{GameEngine, PivotMode, SocketSpec};
 use crate::lod::{generate_lod_chain, LodOptions};
 use crate::pack_glb::{compile_game_mesh, compile_game_scene, CompileOptions};
 use crate::qa::{audit_game_mesh, audit_game_scene, QaOptions};
+use crate::uvs::Uv0Mode;
 use crate::vcolor::BakeOptions;
 use crate::{load_game_path_or_inline, LoadedGameInput};
 use serde_json::{json, Value};
@@ -58,7 +59,8 @@ pub fn tools_list_json() -> Value {
                     "engine": { "type": "string", "enum": ["godot", "unity", "unreal", "threejs", "bevy"] },
                     "name": { "type": "string", "description": "Asset root name used for LOD/collider naming" },
                     "pivot": { "type": "string", "enum": ["keep", "bottom_center", "center", "bottom_corner"] },
-                    "box_uv_meters": { "type": "number", "description": "Meters per UV0 tile (default 1.0)" },
+                    "uv0_mode": { "type": "string", "enum": ["box", "atlas"], "description": "UV0 mode: world-scale box projection or Hullyeah adaptive non-overlapping ARAP+MaxRects atlas" },
+                    "box_uv_meters": { "type": "number", "description": "Meters per UV0 tile when uv0_mode=box (default 1.0)" },
                     "generate_uv1": { "type": "boolean" },
                     "uv1_res": { "type": "integer" },
                     "generate_tangents": { "type": "boolean" },
@@ -177,6 +179,9 @@ fn call_tool(name: &str, args: &Value) -> std::result::Result<Value, String> {
             let mut opts = CompileOptions::for_engine(engine, asset_name);
             if let Some(p) = args.get("pivot").and_then(Value::as_str) {
                 opts.pivot = PivotMode::from_str(p).map_err(|e| e.to_string())?;
+            }
+            if let Some(um) = args.get("uv0_mode").and_then(Value::as_str) {
+                opts.uv0_mode = Uv0Mode::from_str(um).map_err(|e| e.to_string())?;
             }
             if let Some(s) = args.get("box_uv_meters").and_then(Value::as_f64) {
                 opts.box_uv_meters = Some(s);

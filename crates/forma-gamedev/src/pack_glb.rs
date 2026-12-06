@@ -20,7 +20,7 @@ use crate::engine::{GameEngine, PivotMode, SocketSpec};
 use crate::lod::{generate_lod_chain, LodOptions, LodSummary};
 use crate::uvs::{
     compute_triangle_tangents, generate_lightmap_uv1, measure_texel_density, project_box_uv0,
-    LightmapUv1Report, TexelDensityReport,
+    unwrap_hullyeah_atlas, LightmapUv1Report, TexelDensityReport, Uv0Mode,
 };
 use crate::vcache::{analyze_vertex_cache, build_vertex_fetch_remap, optimize_vertex_cache};
 use crate::vcolor::{bake_vertex_colors, srgb_to_linear_f32, BakeOptions};
@@ -36,6 +36,8 @@ pub struct CompileOptions {
     pub engine: GameEngine,
     pub asset_name: String,
     pub pivot: PivotMode,
+    /// UV0 strategy: `Box` (world-scale tiling) or `Atlas` (Hullyeah adaptive non-overlapping `[0,1]^2`).
+    pub uv0_mode: Uv0Mode,
     /// Meters per UV tile for world-scale box UV0 (`None` preserves existing mesh UVs if present).
     pub box_uv_meters: Option<f64>,
     /// Emit non-overlapping lightmap `TEXCOORD_1`.
@@ -68,6 +70,7 @@ impl CompileOptions {
             engine,
             asset_name: asset_name.into(),
             pivot: PivotMode::BottomCenter,
+            uv0_mode: Uv0Mode::Box,
             box_uv_meters: Some(preset.default_box_uv_meters),
             generate_uv1: preset.default_lightmap_uv1,
             uv1_res: 512,
@@ -822,25 +825,41 @@ pub fn compile_game_mesh(mesh: &PolyMesh, opts: &CompileOptions) -> Result<Compi
     let mut node_names: Vec<String> = Vec::new();
 
     // Pack LOD0 (full UVs, optional lightmap UV1, optional baked COLOR_0, tangents, Forsyth)
-    let lod0_uv0: Vec<Vec<[f32; 2]>> = match opts.box_uv_meters {
-        Some(scale) => project_box_uv0(&working, scale),
-        None => {
-            let has_all = working
-                .faces
-                .iter()
-                .all(|f| f.uvs.len() == f.verts.len() && !f.uvs.is_empty());
-            if has_all {
-                working.faces.iter().map(|f| f.uvs.clone()).collect()
-            } else {
-                project_box_uv0(&working, opts.engine.preset().default_box_uv_meters)
+    let (lod0_uv0, uv0_atlas_rep): (Vec<Vec<[f32; 2]>>, Option<LightmapUv1Report>) =
+        match opts.uv0_mode {
+            Uv0Mode::Atlas => {
+                let (uvs, rep) =
+                    unwrap_hullyeah_atlas(&working, 45.0, opts.uv1_res, opts.uv1_gutter_px);
+                (uvs, Some(rep))
             }
-        }
-    };
+            Uv0Mode::Box => {
+                let uvs = match opts.box_uv_meters {
+                    Some(scale) => project_box_uv0(&working, scale),
+                    None => {
+                        let has_all = working
+                            .faces
+                            .iter()
+                            .all(|f| f.uvs.len() == f.verts.len() && !f.uvs.is_empty());
+                        if has_all {
+                            working.faces.iter().map(|f| f.uvs.clone()).collect()
+                        } else {
+                            project_box_uv0(&working, opts.engine.preset().default_box_uv_meters)
+                        }
+                    }
+                };
+                (uvs, None)
+            }
+        };
     let texel_density = measure_texel_density(&working, &lod0_uv0, 1024);
 
     let (lod0_uv1, lightmap_report) = if opts.generate_uv1 {
-        let (uv1, rep) = generate_lightmap_uv1(&working, opts.uv1_res, opts.uv1_gutter_px);
-        (Some(uv1), Some(rep))
+        if let Some(atlas_rep) = uv0_atlas_rep {
+            // Reuse the already-computed Hullyeah non-overlapping atlas for UV1 (0 extra work!)
+            (Some(lod0_uv0.clone()), Some(atlas_rep))
+        } else {
+            let (uv1, rep) = generate_lightmap_uv1(&working, opts.uv1_res, opts.uv1_gutter_px);
+            (Some(uv1), Some(rep))
+        }
     } else {
         (None, None)
     };
@@ -885,10 +904,17 @@ pub fn compile_game_mesh(mesh: &PolyMesh, opts: &CompileOptions) -> Result<Compi
         if i == 0 {
             continue;
         }
-        let scale = opts
-            .box_uv_meters
-            .unwrap_or_else(|| opts.engine.preset().default_box_uv_meters);
-        let lod_uv0 = project_box_uv0(&lvl.mesh, scale);
+        let lod_uv0 = match opts.uv0_mode {
+            Uv0Mode::Atlas => {
+                unwrap_hullyeah_atlas(&lvl.mesh, 45.0, opts.uv1_res, opts.uv1_gutter_px).0
+            }
+            Uv0Mode::Box => {
+                let scale = opts
+                    .box_uv_meters
+                    .unwrap_or_else(|| opts.engine.preset().default_box_uv_meters);
+                project_box_uv0(&lvl.mesh, scale)
+            }
+        };
         let lod_vcol = opts
             .bake_vcolor
             .as_ref()

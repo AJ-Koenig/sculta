@@ -9,7 +9,7 @@
 use forma_gamedev::{
     audit_game_mesh, audit_game_scene, compile_game_mesh, compile_game_scene, generate_colliders,
     generate_lod_chain, load_game_path_or_inline, mcp, BakeOptions, ColliderKind, CompileOptions,
-    GameEngine, LoadedGameInput, LodOptions, PivotMode, QaOptions, QaStatus, SocketSpec,
+    GameEngine, LoadedGameInput, LodOptions, PivotMode, QaOptions, QaStatus, SocketSpec, Uv0Mode,
 };
 use serde_json::json;
 use std::path::Path;
@@ -28,6 +28,7 @@ fn print_help() {
          \x20   --engine godot|unity|unreal|threejs|bevy   Target engine preset (default: godot)\n\
          \x20   --name <asset_name>                        Root name for LODs/colliders\n\
          \x20   --pivot keep|bottom_center|center|bottom_corner\n\
+         \x20   --uv0-mode box|atlas                       UV0 strategy: world-scale box or Hullyeah ARAP+MaxRects atlas\n\
          \x20   --box-uv <meters>                          World-scale UV0 meters per tile (default: 1.0)\n\
          \x20   --uv1 / --no-uv1                           Generate lightmap TEXCOORD_1\n\
          \x20   --uv1-res <px>                             Lightmap resolution for gutter padding (default: 512)\n\
@@ -223,6 +224,7 @@ fn run_compile(args: &[String]) -> ExitCode {
     let mut engine = GameEngine::Godot;
     let mut custom_name: Option<String> = None;
     let mut pivot: Option<PivotMode> = None;
+    let mut uv0_mode = Uv0Mode::Box;
     let mut box_uv: Option<f64> = None;
     let mut uv1_override: Option<bool> = None;
     let mut uv1_res: Option<u32> = None;
@@ -268,6 +270,15 @@ fn run_compile(args: &[String]) -> ExitCode {
                 .and_then(|s| PivotMode::from_str(s).map_err(|e| e.to_string()))
             {
                 Ok(p) => pivot = Some(p),
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--uv0-mode" => match next_arg(args, &mut i, "--uv0-mode")
+                .and_then(|s| Uv0Mode::from_str(s).map_err(|e| e.to_string()))
+            {
+                Ok(m) => uv0_mode = m,
                 Err(msg) => {
                     eprintln!("error: {msg}");
                     return ExitCode::from(2);
@@ -387,6 +398,7 @@ fn run_compile(args: &[String]) -> ExitCode {
     if let Some(p) = pivot {
         opts.pivot = p;
     }
+    opts.uv0_mode = uv0_mode;
     if let Some(b) = box_uv {
         opts.box_uv_meters = Some(b);
     }
@@ -568,11 +580,12 @@ fn run_lods(args: &[String]) -> ExitCode {
     } else {
         for s in summaries {
             println!(
-                "{:<20} | tris={:<6} | WT={} | vol_err={:.2}% | ACMR {:.2}->{:.2}",
+                "{:<20} | tris={:<6} | WT={} | vol_err={:.2}% | haus={:.2}% | ACMR {:.2}->{:.2}",
                 s.name,
                 s.triangle_count,
                 if s.watertight { "ok" } else { "NO" },
                 s.volume_error_pct,
+                s.hausdorff_pct,
                 s.acmr_before,
                 s.acmr_after
             );
