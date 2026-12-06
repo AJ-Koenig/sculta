@@ -91,8 +91,8 @@ fn verify_glb_binary_and_buffers(glb: &[u8]) -> Value {
             "accessor {ai} out of BIN bounds"
         );
         if acc["componentType"].as_u64() == Some(5126) {
-            for chunk in bin[offset..offset + len].chunks_exact(4) {
-                let f = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+            for chunk in bin[offset..offset + len].as_chunks::<4>().0 {
+                let f = f32::from_le_bytes(*chunk);
                 assert!(f.is_finite(), "non-finite float {f} in accessor {ai}");
             }
         }
@@ -594,7 +594,7 @@ fn benchmark_gamedev_pipeline_suite() {
         let t_full = Instant::now();
         let compiled = compile_game_scene(&scene, &opts).expect("full compile");
         let full_ms = t_full.elapsed().as_secs_f64() * 1000.0;
-        let mut q_opts = opts.clone();
+        let mut q_opts = opts;
         q_opts.quantize = true;
         let compiled_q = compile_game_scene(&scene, &q_opts).expect("quantized compile");
         let qa = audit_game_scene(&scene, &QaOptions::for_engine(a.engine)).expect("qa");
