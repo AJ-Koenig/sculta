@@ -405,9 +405,9 @@ fn dilate_rgb_maps(
                 if let Some(nz_cnt) = std::num::NonZeroU32::new(cnt) {
                     let o3 = idx * 3;
                     for k in 0..3 {
-                        next_norm[o3 + k] = (sn[k] / nz_cnt.get()) as u8;
-                        next_orm[o3 + k] = (so[k] / nz_cnt.get()) as u8;
-                        next_alb[o3 + k] = (sa[k] / nz_cnt.get()) as u8;
+                        next_norm[o3 + k] = (sn[k] / nz_cnt) as u8;
+                        next_orm[o3 + k] = (so[k] / nz_cnt) as u8;
+                        next_alb[o3 + k] = (sa[k] / nz_cnt) as u8;
                     }
                     next_filled[idx] = true;
                     changed = true;
