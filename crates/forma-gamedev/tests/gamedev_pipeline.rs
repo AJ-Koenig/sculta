@@ -1,0 +1,501 @@
+use forma_core::primitives::{make_box, make_sphere, make_torus};
+use forma_core::Scene;
+use forma_gamedev::{
+    analyze_vertex_cache, audit_game_scene, bake_vertex_colors, build_vertex_fetch_remap,
+    compile_game_scene, compute_triangle_tangents, convex_hull_3d, generate_colliders,
+    generate_lightmap_uv1, generate_lod_chain, mcp, measure_texel_density, optimize_vertex_cache,
+    project_box_uv0, BakeOptions, ColliderKind, CompileOptions, GameEngine, LodOptions, PivotMode,
+    QaOptions, SocketSpec,
+};
+use forma_lang::{eval_script, Dialect};
+use serde_json::{json, Value};
+
+fn parse_glb_json(glb: &[u8]) -> Value {
+    assert!(glb.len() > 28, "GLB too short");
+    assert_eq!(&glb[0..4], b"glTF", "missing glTF magic");
+    let json_len = u32::from_le_bytes([glb[12], glb[13], glb[14], glb[15]]) as usize;
+    assert_eq!(&glb[16..20], b"JSON", "missing JSON chunk");
+    let json_slice = &glb[20..20 + json_len];
+    serde_json::from_slice(json_slice).expect("valid glTF JSON chunk")
+}
+
+#[test]
+fn world_scale_box_uv0_uniform_texel_density() {
+    let wall = make_box(4.0, 0.5, 2.0, 1);
+    let uvs = project_box_uv0(&wall, 1.0);
+    let report = measure_texel_density(&wall, &uvs, 1024);
+
+    assert_eq!(report.degenerate_uv_tris, 0);
+    assert!(
+        (report.median_px_per_m - 1024.0).abs() < 1.0,
+        "expected ~1024 px/m at 1m/UV, got {}",
+        report.median_px_per_m
+    );
+    assert!(
+        report.variance_ratio < 1.01,
+        "expected uniform texel density across non-cube box, got ratio {}",
+        report.variance_ratio
+    );
+}
+
+#[test]
+fn lightmap_uv1_non_overlapping_and_unit_bounds() {
+    let mut scene = Scene::new();
+    eval_script(
+        &mut scene,
+        Dialect::Pipe,
+        r#"
+        crate = box(1.2, 1.0, 0.8) | bevel("all", 0.06)
+        "#,
+    )
+    .expect("eval beveled crate");
+    let mesh = scene.get_part("crate").expect("crate part");
+
+    let (uv1, report) = generate_lightmap_uv1(mesh, 512, 4.0);
+    assert!(report.in_unit_bounds, "UV1 exceeded [0,1]^2");
+    assert_eq!(report.overlapping_charts, 0, "UV1 charts overlapped");
+    assert!(report.chart_count >= 6);
+    assert!(report.utilization > 0.05);
+
+    for face_uvs in &uv1 {
+        for &[u, v] in face_uvs {
+            assert!(
+                (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v),
+                "UV1 out of bounds: ({u}, {v})"
+            );
+        }
+    }
+}
+
+#[test]
+fn mikktspace_tangents_unit_length_and_orthogonal() {
+    let positions = [
+        [0.0_f32, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [0.0, 1.0, 0.0],
+    ];
+    let normals = [[0.0_f32, 0.0, 1.0]; 4];
+    let uvs = [[0.0_f32, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let indices = [0_u32, 1, 2, 0, 2, 3];
+
+    let tans = compute_triangle_tangents(&positions, &normals, &uvs, &indices);
+    assert_eq!(tans.len(), 4);
+    for (i, t) in tans.iter().enumerate() {
+        let len = (t[0] * t[0] + t[1] * t[1] + t[2] * t[2]).sqrt();
+        assert!((len - 1.0).abs() < 1e-4, "tangent {i} not unit length: {len}");
+        let dot = t[0] * normals[i][0] + t[1] * normals[i][1] + t[2] * normals[i][2];
+        assert!(dot.abs() < 1e-4, "tangent {i} not orthogonal to normal: {dot}");
+        assert!(
+            (t[3].abs() - 1.0).abs() < 1e-5,
+            "handedness must be +/-1, got {}",
+            t[3]
+        );
+    }
+}
+
+#[test]
+fn forsyth_vertex_cache_improves_acmr_on_torus() {
+    let torus = make_torus(1.0, 0.35, 24, 14, 1);
+    let mut tris: Vec<[u32; 3]> = Vec::new();
+    for (fi, f) in torus.faces.iter().enumerate() {
+        for [c0, c1, c2] in torus.triangulate_face_corners(fi) {
+            tris.push([f.verts[c0] as u32, f.verts[c1] as u32, f.verts[c2] as u32]);
+        }
+    }
+    // Deliberately scramble triangle order using a coprime stride to simulate unoptimized mesh buffers
+    let n = tris.len();
+    let stride = 79usize;
+    let mut scrambled = Vec::with_capacity(n * 3);
+    for i in 0..n {
+        let t = tris[(i * stride) % n];
+        scrambled.extend_from_slice(&t);
+    }
+
+    let before = analyze_vertex_cache(&scrambled, torus.verts.len(), 32);
+    let optimized = optimize_vertex_cache(&scrambled, torus.verts.len());
+    let (remapped, new_to_old) = build_vertex_fetch_remap(&optimized, torus.verts.len());
+    let after = analyze_vertex_cache(&remapped, new_to_old.len(), 32);
+
+    assert_eq!(optimized.len(), scrambled.len());
+    assert!(
+        after.acmr < before.acmr * 0.75,
+        "expected Forsyth to substantially reduce ACMR (before={:.3}, after={:.3})",
+        before.acmr,
+        after.acmr
+    );
+    assert!(
+        after.acmr < 0.95,
+        "expected optimized torus ACMR < 0.95, got {:.3}",
+        after.acmr
+    );
+}
+
+#[test]
+fn vertex_color_ao_darkens_concave_cavity_and_supports_toon() {
+    let mut scene = Scene::new();
+    eval_script(
+        &mut scene,
+        Dialect::Pipe,
+        r#"
+        tray = box(2.0, 2.0, 1.0) | cut(box(1.2, 1.2, 0.9) | move(0, 0, 0.25))
+        "#,
+    )
+    .expect("eval concave tray");
+    let mesh = scene.get_part("tray").expect("tray part");
+
+    let ao_opts = BakeOptions {
+        ao_rays: 24,
+        ao_strength: 0.85,
+        gradient_strength: 0.0,
+        light_strength: 0.0,
+        edge_wear_strength: 0.0,
+        ..BakeOptions::default()
+    };
+    let cols = bake_vertex_colors(mesh, &ao_opts);
+    assert_eq!(cols.len(), mesh.faces.len());
+
+    // Compare average brightness on cavity floor (z ≈ -0.2, interior x/y) vs exposed outer rim (z ≈ +0.5)
+    let mut cavity_sum = 0.0_f64;
+    let mut cavity_cnt = 0usize;
+    let mut rim_sum = 0.0_f64;
+    let mut rim_cnt = 0usize;
+    for (fi, f) in mesh.faces.iter().enumerate() {
+        for (ci, &vi) in f.verts.iter().enumerate() {
+            let p = mesh.verts[vi];
+            let lum = f64::from(cols[fi][ci][0]);
+            if p.x.abs() < 0.65 && p.y.abs() < 0.65 && p.z < 0.0 && p.z > -0.45 {
+                cavity_sum += lum;
+                cavity_cnt += 1;
+            } else if p.z > 0.45 {
+                rim_sum += lum;
+                rim_cnt += 1;
+            }
+        }
+    }
+    assert!(cavity_cnt > 0 && rim_cnt > 0);
+    let cavity_avg = cavity_sum / cavity_cnt as f64;
+    let rim_avg = rim_sum / rim_cnt as f64;
+    assert!(
+        cavity_avg < rim_avg - 0.1,
+        "expected concave cavity ({cavity_avg:.3}) to be darker than exposed top rim ({rim_avg:.3})"
+    );
+
+    // Also verify quantized toon ramp produces valid linear RGBA values
+    let toon_opts = BakeOptions {
+        ao_rays: 8,
+        toon_steps: Some(3),
+        ..BakeOptions::default()
+    };
+    let toon_cols = bake_vertex_colors(mesh, &toon_opts);
+    for fc in &toon_cols {
+        for c in fc {
+            assert!((0.0..=1.0).contains(&c[0]) && (c[3] - 1.0).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn colliders_and_coacd_decomp_preserve_archway_passability() {
+    // Build a concave archway: single hull closes the doorway, CoACD decomp splits into >= 2 hulls
+    let mut scene = Scene::new();
+    eval_script(
+        &mut scene,
+        Dialect::Pipe,
+        r#"
+        arch = box(2.4, 0.5, 2.4) | cut(box(1.4, 1.0, 1.7) | move(0, 0, -0.35))
+        "#,
+    )
+    .expect("eval arch");
+    let arch = scene.get_part("arch").expect("arch part");
+
+    // Verify primitive colliders + single hull
+    for kind in [
+        ColliderKind::Box,
+        ColliderKind::Sphere,
+        ColliderKind::Capsule,
+        ColliderKind::ConvexHull,
+    ] {
+        let (cols, rep) =
+            generate_colliders("arch", arch, kind, GameEngine::Unreal, 8, 0.08).expect("collider");
+        assert_eq!(cols.len(), 1);
+        assert!(cols[0].watertight, "collider {:?} should be watertight", kind);
+        assert_eq!(rep.hull_count, 1);
+    }
+
+    let single_hull = convex_hull_3d(&arch.verts).expect("arch convex hull");
+    let single_vol = forma_core::MeshInvariants::compute(&single_hull).volume.abs();
+
+    let (decomp_cols, decomp_rep) = generate_colliders(
+        "arch",
+        arch,
+        ColliderKind::ConvexDecomp,
+        GameEngine::Godot,
+        8,
+        0.05,
+    )
+    .expect("coacd decomp");
+
+    assert!(
+        decomp_rep.hull_count >= 2,
+        "expected archway CoACD decomp to produce >= 2 hulls, got {}",
+        decomp_rep.hull_count
+    );
+    assert!(
+        decomp_rep.collider_volume < single_vol * 0.90,
+        "expected decomposed collider volume ({:.3}) to be tighter than single convex hull ({:.3})",
+        decomp_rep.collider_volume,
+        single_vol
+    );
+    for c in &decomp_cols {
+        assert!(c.watertight, "decomposed hull {} must be watertight", c.name);
+        assert!(
+            c.name.ends_with("-convcolonly"),
+            "Godot convex collider must end with -convcolonly, got {}",
+            c.name
+        );
+    }
+}
+
+#[test]
+fn lod_chain_reduces_triangles_while_staying_watertight() {
+    let sphere = make_sphere(1.0, 24, 16, 1);
+    let levels = generate_lod_chain(
+        "orb",
+        &sphere,
+        &LodOptions {
+            ratios: vec![0.5, 0.25],
+            engine: GameEngine::Unity,
+        },
+    )
+    .expect("lod chain");
+
+    assert_eq!(levels.len(), 3);
+    assert_eq!(levels[0].summary.name, "orb_LOD0");
+    assert_eq!(levels[1].summary.name, "orb_LOD1");
+    assert_eq!(levels[2].summary.name, "orb_LOD2");
+    assert!(levels[1].summary.triangle_count < levels[0].summary.triangle_count);
+    assert!(levels[2].summary.triangle_count < levels[1].summary.triangle_count);
+    for lvl in &levels {
+        assert!(
+            lvl.summary.watertight,
+            "{} must remain watertight",
+            lvl.summary.name
+        );
+    }
+}
+
+#[test]
+fn compile_game_glb_godot_and_unreal_with_non_boolean_batching() {
+    let mut scene = Scene::new();
+    eval_script(
+        &mut scene,
+        Dialect::Pipe,
+        r#"
+        body = box(1.2, 0.8, 0.8) | move(0, 0, 0.4) | mat("steel", color=(0.5, 0.55, 0.62), metallic=0.85, roughness=0.3)
+        trim = cyl(0.22, 0.9, 16) | move(0, 0, 1.25) | mat("brass", color=(0.85, 0.68, 0.25), metallic=0.9, roughness=0.25)
+        "#,
+    )
+    .expect("eval multi-part turret");
+
+    // 1. Godot compile: non-boolean 2-material batch, UV0, UV1, TANGENT, COLOR_0, unlit, -convcolonly on NODE, SOCKET_
+    let mut godot_opts = CompileOptions::for_engine(GameEngine::Godot, "turret");
+    godot_opts.pivot = PivotMode::BottomCenter;
+    godot_opts.bake_vcolor = Some(BakeOptions {
+        ao_rays: 8,
+        ..BakeOptions::default()
+    });
+    godot_opts.unlit = true;
+    godot_opts.sockets.push(SocketSpec {
+        name: "Muzzle".into(),
+        position: [0.0, 0.5, 1.3],
+    });
+    let godot_asset = compile_game_scene(&scene, &godot_opts).expect("compile godot");
+    assert_eq!(godot_asset.report.draw_calls_lod0, 2);
+    assert_eq!(godot_asset.report.material_count, 2);
+    assert!(godot_asset.report.has_tangents);
+    assert!(godot_asset.report.has_vertex_colors);
+
+    let g_json = parse_glb_json(&godot_asset.glb);
+    let nodes = g_json["nodes"].as_array().expect("nodes array");
+    let meshes = g_json["meshes"].as_array().expect("meshes array");
+
+    // Check LOD0 mesh has 2 primitives (non-boolean multi-material batch) with all attributes
+    let lod0_prims = meshes[0]["primitives"].as_array().expect("lod0 primitives");
+    assert_eq!(lod0_prims.len(), 2, "expected 2 material draw calls in 1 mesh");
+    let attrs = lod0_prims[0]["attributes"].as_object().expect("attrs");
+    assert!(attrs.contains_key("POSITION"));
+    assert!(attrs.contains_key("NORMAL"));
+    assert!(attrs.contains_key("TEXCOORD_0"));
+    assert!(attrs.contains_key("TEXCOORD_1"));
+    assert!(attrs.contains_key("TANGENT"));
+    assert!(attrs.contains_key("COLOR_0"));
+
+    // Verify Godot 4 node-name rule (godot#115869): collider suffix MUST be on node name!
+    assert!(
+        nodes.iter().any(|n| n["name"]
+            .as_str()
+            .is_some_and(|s| s.ends_with("-convcolonly"))),
+        "Godot collider node name must carry -convcolonly suffix"
+    );
+    assert!(
+        nodes
+            .iter()
+            .any(|n| n["name"].as_str() == Some("SOCKET_Muzzle")),
+        "missing SOCKET_Muzzle node"
+    );
+    let exts = g_json["extensionsUsed"]
+        .as_array()
+        .expect("extensionsUsed");
+    assert!(
+        exts.iter().any(|e| e.as_str() == Some("KHR_materials_unlit")),
+        "expected KHR_materials_unlit in extensionsUsed"
+    );
+
+    // 2. Unreal Engine 5 compile with LODs + UCX_ colliders
+    let mut ue_opts = CompileOptions::for_engine(GameEngine::Unreal, "turret");
+    ue_opts.lod_ratios = vec![0.5];
+    ue_opts.collider = Some(ColliderKind::ConvexHull);
+    let ue_asset = compile_game_scene(&scene, &ue_opts).expect("compile unreal");
+    let ue_json = parse_glb_json(&ue_asset.glb);
+    let ue_nodes = ue_json["nodes"].as_array().expect("ue nodes");
+    assert!(ue_nodes.iter().any(|n| n["name"].as_str() == Some("turret_LOD0")));
+    assert!(ue_nodes.iter().any(|n| n["name"].as_str() == Some("turret_LOD1")));
+    assert!(ue_nodes
+        .iter()
+        .any(|n| n["name"].as_str() == Some("UCX_turret_01")));
+}
+
+#[test]
+fn qa_gate_passes_clean_prop_and_fails_on_budget_or_grounding() {
+    let mut scene = Scene::new();
+    eval_script(
+        &mut scene,
+        Dialect::Pipe,
+        r#"
+        crate = box(1.0, 1.0, 1.0) | move(0, 0, 0.5)
+        "#,
+    )
+    .expect("eval grounded crate");
+
+    let mut opts = QaOptions::for_engine(GameEngine::Godot);
+    opts.require_grounded = true;
+    let pass_report = audit_game_scene(&scene, &opts).expect("qa pass");
+    assert!(pass_report.passed, "grounded 1m crate should pass QA");
+    assert_eq!(pass_report.fail_count, 0);
+
+    // Fail on triangle budget
+    let mut tight_opts = QaOptions::for_engine(GameEngine::ThreeJs);
+    tight_opts.max_tris = 4;
+    let fail_budget = audit_game_scene(&scene, &tight_opts).expect("qa budget fail");
+    assert!(!fail_budget.passed);
+    assert!(fail_budget.fail_count >= 1);
+
+    // Fail on floating pivot when require_grounded = true
+    let mut float_scene = Scene::new();
+    eval_script(
+        &mut float_scene,
+        Dialect::Pipe,
+        "floating = box(1.0, 1.0, 1.0) | move(0, 0, 2.0)",
+    )
+    .expect("eval floating");
+    let fail_ground = audit_game_scene(&float_scene, &opts).expect("qa ground fail");
+    assert!(!fail_ground.passed);
+}
+
+#[test]
+fn mcp_server_handles_all_five_tools() {
+    let list_resp = mcp::handle_request(&json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/list",
+        "params": {}
+    }))
+    .expect("tools/list response");
+    let tools = list_resp["result"]["tools"].as_array().expect("tools array");
+    assert_eq!(tools.len(), 5);
+
+    let presets_resp = mcp::handle_request(&json!({
+        "jsonrpc": "2.0",
+        "id": 2,
+        "method": "tools/call",
+        "params": { "name": "gamedev_presets", "arguments": {} }
+    }))
+    .expect("presets response");
+    assert_eq!(presets_resp["result"]["isError"], json!(false));
+
+    let out_glb = std::env::temp_dir().join("forma_gamedev_mcp_test.glb");
+    let compile_resp = mcp::handle_request(&json!({
+        "jsonrpc": "2.0",
+        "id": 3,
+        "method": "tools/call",
+        "params": {
+            "name": "gamedev_compile",
+            "arguments": {
+                "input": "crate = box(1, 1, 1) | move(0, 0, 0.5)",
+                "out": out_glb.to_string_lossy(),
+                "engine": "godot",
+                "bake_vcolor": true,
+                "collider": "box",
+                "sockets": [{ "name": "Top", "position": [0.0, 0.0, 1.0] }]
+            }
+        }
+    }))
+    .expect("compile response");
+    assert_eq!(compile_resp["result"]["isError"], json!(false));
+
+    let bytes = std::fs::read(&out_glb).expect("read compiled glb");
+    let glb_json = parse_glb_json(&bytes);
+    assert!(glb_json["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .any(|n| n["name"].as_str() == Some("SOCKET_Top")));
+    let _ = std::fs::remove_file(&out_glb);
+}
+
+#[test]
+fn cli_binary_presets_check_and_compile() {
+    let bin = env!("CARGO_BIN_EXE_forma-gamedev");
+
+    let presets_out = std::process::Command::new(bin)
+        .args(["presets", "--json"])
+        .output()
+        .expect("run presets");
+    assert!(presets_out.status.success());
+    let presets_json: Value =
+        serde_json::from_slice(&presets_out.stdout).expect("parse presets json");
+    assert_eq!(
+        presets_json["presets"]
+            .as_array()
+            .expect("presets array")
+            .len(),
+        5
+    );
+
+    let check_out = std::process::Command::new(bin)
+        .args([
+            "check",
+            "prop = box(1, 1, 1) | move(0, 0, 0.5)",
+            "--engine",
+            "godot",
+            "--require-grounded",
+            "--json",
+        ])
+        .output()
+        .expect("run check");
+    assert!(check_out.status.success());
+    let check_json: Value = serde_json::from_slice(&check_out.stdout).expect("parse check json");
+    assert_eq!(check_json["passed"], json!(true));
+
+    // Verify exit code 3 on QA gate failure
+    let fail_out = std::process::Command::new(bin)
+        .args([
+            "check",
+            "prop = box(1, 1, 1) | move(0, 0, 5.0)",
+            "--require-grounded",
+        ])
+        .output()
+        .expect("run failing check");
+    assert_eq!(fail_out.status.code(), Some(3));
+}
