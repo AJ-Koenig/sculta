@@ -225,6 +225,7 @@ fn fuzz_150_randomized_game_assets_zero_panics_zero_nans() {
         opts.generate_uv1 = i % 2 == 0;
         opts.uv1_res = if i % 3 == 0 { 256 } else { 512 };
         opts.generate_tangents = i % 3 != 0;
+        opts.quantize = i % 2 == 1;
         opts.unlit = i % 5 == 0;
         opts.collider = collider;
         opts.max_hulls = rng.usize_range(2, 7);
@@ -483,20 +484,20 @@ fn benchmark_gamedev_pipeline_suite() {
         },
     ];
 
-    println!("\n=== forma-gamedev Pipeline Benchmark Suite (Hullyeah UV + QEM LOD) ===");
+    println!("\n=== forma-gamedev Pipeline Benchmark Suite (Fast-SDF-AO + Hullyeah UV/LOD/Hull + Quantized GLB) ===");
     println!(
-        "{:<18} | {:>5} | {:>4} | {:>6} | {:>12} | {:>6} | {:>6} | {:>11} | {:>9} | {:>5} | {:>6}",
+        "{:<18} | {:>5} | {:>4} | {:>6} | {:>12} | {:>6} | {:>6} | {:>11} | {:>9} | {:>5} | {:>11}",
         "asset",
         "tris",
         "drw",
-        "uv1_ms",
+        "ao_ms",
         "uv1_cov/ch",
-        "vc_ms",
+        "col_ms",
         "lod_ms",
         "acmr",
         "lod_haus%",
         "hulls",
-        "glb_kb"
+        "glb_kb/q"
     );
     println!("{}", "-".repeat(122));
 
@@ -577,6 +578,7 @@ fn benchmark_gamedev_pipeline_suite() {
             &LodOptions {
                 ratios: a.lods.to_vec(),
                 engine: a.engine,
+                max_vol_err_pct: Some(15.0),
             },
         )
         .expect("lods");
@@ -592,30 +594,35 @@ fn benchmark_gamedev_pipeline_suite() {
         let t_full = Instant::now();
         let compiled = compile_game_scene(&scene, &opts).expect("full compile");
         let full_ms = t_full.elapsed().as_secs_f64() * 1000.0;
+        let mut q_opts = opts.clone();
+        q_opts.quantize = true;
+        let compiled_q = compile_game_scene(&scene, &q_opts).expect("quantized compile");
         let qa = audit_game_scene(&scene, &QaOptions::for_engine(a.engine)).expect("qa");
         assert!(qa.passed, "benchmark asset {} should pass QA", a.label);
 
         let _ = verify_glb_binary_and_buffers(&compiled.glb);
+        let _ = verify_glb_binary_and_buffers(&compiled_q.glb);
 
         let max_haus = lods
             .iter()
             .map(|l| l.summary.hausdorff_pct)
             .fold(0.0_f64, f64::max);
         println!(
-            "{:<18} | {:>5} | {:>4} | {:>6.2} | {:>5.1}%/{:>4}ch | {:>6.2} | {:>6.2} | {:>4.2} -> {:>4.2} | {:>8.2}% | {:>5} | {:>6.1}",
+            "{:<18} | {:>5} | {:>4} | {:>6.2} | {:>5.1}%/{:>4}ch | {:>6.2} | {:>6.2} | {:>4.2} -> {:>4.2} | {:>8.2}% | {:>5} | {:>5.1}/{:>4.1}q",
             a.label,
             compiled.report.lod0_triangles,
             compiled.report.draw_calls_lod0,
-            uv1_ms,
+            ao_ms,
             uv1_rep.utilization * 100.0,
             uv1_rep.chart_count,
-            vc_ms,
+            col_ms,
             lod_ms,
             vc_before.acmr,
             vc_after.acmr,
             max_haus,
             col_rep.hull_count,
-            compiled.glb.len() as f64 / 1024.0
+            compiled.glb.len() as f64 / 1024.0,
+            compiled_q.glb.len() as f64 / 1024.0
         );
 
         json_rows.push(json!({
@@ -643,7 +650,8 @@ fn benchmark_gamedev_pipeline_suite() {
             "tightness": col_rep.tightness_ratio,
             "concavity": col_rep.concavity,
             "lod_tris": lods.iter().map(|l| l.summary.triangle_count).collect::<Vec<_>>(),
-            "glb_kb": compiled.glb.len() as f64 / 1024.0
+            "glb_kb": compiled.glb.len() as f64 / 1024.0,
+            "glb_quant_kb": compiled_q.glb.len() as f64 / 1024.0
         }));
     }
 

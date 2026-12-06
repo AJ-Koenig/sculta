@@ -7,12 +7,14 @@
 //! - `3`: QA gate failed (`forma-gamedev check`)
 
 use forma_gamedev::{
-    audit_game_mesh, audit_game_scene, compile_game_mesh, compile_game_scene, generate_colliders,
-    generate_lod_chain, load_game_path_or_inline, mcp, BakeOptions, ColliderKind, CompileOptions,
-    GameEngine, LoadedGameInput, LodOptions, PivotMode, QaOptions, QaStatus, SocketSpec, Uv0Mode,
+    audit_game_mesh, audit_game_scene, batch_compile_paths, build_asset_manifest,
+    compile_game_mesh, compile_game_scene, generate_colliders_capped, generate_godot_tscn,
+    generate_lod_chain, load_game_path_or_inline, mcp, AoMode, BakeOptions, BatchOptions,
+    ColliderKind, CompileOptions, GameEngine, LoadedGameInput, LodOptions, PivotMode, QaOptions,
+    QaStatus, SocketSpec, Uv0Mode, DEFAULT_MAX_HULL_VERTS,
 };
 use serde_json::json;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::str::FromStr;
 
@@ -33,16 +35,24 @@ fn print_help() {
          \x20   --uv1 / --no-uv1                           Generate lightmap TEXCOORD_1\n\
          \x20   --uv1-res <px>                             Lightmap resolution for gutter padding (default: 512)\n\
          \x20   --no-tangents                              Skip MikkTSpace TANGENT generation\n\
-         \x20   --bake-ao                                  Bake raycast AO + Z gradient into COLOR_0\n\
-         \x20   --ao-rays <N>                              Fibonacci AO rays per corner (default: 16)\n\
+         \x20   --bake-ao                                  Bake Fast-SDF-AO (or BVH raytraced AO) into COLOR_0\n\
+         \x20   --ao-mode fast_sdf|raytrace                AO solver (default: fast_sdf)\n\
+         \x20   --ao-rays <N>                              Fibonacci AO rays when --ao-mode raytrace (default: 16)\n\
          \x20   --toon <steps>                             Quantize directional COLOR_0 ramp into N cel bands\n\
+         \x20   --bake-maps <res>                          Bake embedded Normal+ORM+Albedo PNGs (1 draw call!)\n\
+         \x20   --quantize                                 Enable KHR_mesh_quantization (~2x smaller GLB)\n\
          \x20   --unlit                                    Emit KHR_materials_unlit on materials\n\
          \x20   --no-vcache                                Disable Forsyth vertex cache optimization\n\
          \x20   --lods <0.5,0.25>                          Comma-separated LOD reduction ratios\n\
          \x20   --collider none|box|sphere|capsule|convex_hull|convex_decomp\n\
          \x20   --max-hulls <N>                            Max convex hulls for convex_decomp (default: 8)\n\
+         \x20   --max-hull-verts <N>                       Max vertices per convex hull (default: 32)\n\
          \x20   --socket <Name=x,y,z>                      Add SOCKET_<Name> attachment node (repeatable)\n\
+         \x20   --tscn <file.tscn>                         Emit Godot 4 .tscn sidecar (StaticBody3D + Marker3D)\n\
+         \x20   --manifest <file.json>                     Emit cross-engine Asset Manifest JSON sidecar\n\
          \x20   --json                                     Emit machine-readable JSON report\n\
+         \x20 forma-gamedev batch <inputs...> --out-dir <dir> [--jobs N] [--engine ...] [--quantize]\n\
+         \x20                       [--bake-maps N] [--tscn] [--manifest] [--qa] [--json]\n\
          \x20 forma-gamedev lods <input> [--engine ...] [--ratios 0.5,0.25] [--out <file.glb>] [--json]\n\
          \x20 forma-gamedev collider <input> [--engine ...] [--kind decomp|hull|box|sphere|capsule]\n\
          \x20                          [--max-hulls N] [--out <file.glb>] [--json]\n\
@@ -230,14 +240,20 @@ fn run_compile(args: &[String]) -> ExitCode {
     let mut uv1_res: Option<u32> = None;
     let mut no_tangents = false;
     let mut bake_ao = false;
+    let mut ao_mode = AoMode::FastSdf;
     let mut ao_rays: usize = 16;
     let mut toon_steps: Option<u8> = None;
+    let mut bake_maps_res: Option<u32> = None;
+    let mut quantize = false;
     let mut unlit = false;
     let mut no_vcache = false;
     let mut lods: Vec<f64> = Vec::new();
     let mut collider_override: Option<Option<ColliderKind>> = None;
     let mut max_hulls: usize = 8;
+    let mut max_hull_verts: usize = DEFAULT_MAX_HULL_VERTS;
     let mut sockets: Vec<SocketSpec> = Vec::new();
+    let mut tscn_out: Option<String> = None;
+    let mut manifest_out: Option<String> = None;
     let mut json_mode = false;
 
     let mut i = 1;
@@ -306,6 +322,18 @@ fn run_compile(args: &[String]) -> ExitCode {
             },
             "--no-tangents" => no_tangents = true,
             "--bake-ao" => bake_ao = true,
+            "--ao-mode" => match next_arg(args, &mut i, "--ao-mode")
+                .and_then(|s| AoMode::from_str(s).map_err(|e| e.to_string()))
+            {
+                Ok(m) => {
+                    bake_ao = true;
+                    ao_mode = m;
+                }
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
             "--ao-rays" => match next_arg(args, &mut i, "--ao-rays")
                 .and_then(|s| s.parse::<usize>().map_err(|_| format!("invalid --ao-rays '{s}'")))
             {
@@ -330,6 +358,16 @@ fn run_compile(args: &[String]) -> ExitCode {
                     return ExitCode::from(2);
                 }
             },
+            "--bake-maps" => match next_arg(args, &mut i, "--bake-maps")
+                .and_then(|s| s.parse::<u32>().map_err(|_| format!("invalid --bake-maps '{s}'")))
+            {
+                Ok(v) => bake_maps_res = Some(v),
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--quantize" => quantize = true,
             "--unlit" => unlit = true,
             "--no-vcache" => no_vcache = true,
             "--lods" => match next_arg(args, &mut i, "--lods").and_then(parse_ratios_csv) {
@@ -363,10 +401,34 @@ fn run_compile(args: &[String]) -> ExitCode {
                     return ExitCode::from(2);
                 }
             },
+            "--max-hull-verts" => match next_arg(args, &mut i, "--max-hull-verts").and_then(|s| {
+                s.parse::<usize>()
+                    .map_err(|_| format!("invalid --max-hull-verts '{s}'"))
+            }) {
+                Ok(v) => max_hull_verts = v,
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
             "--socket" => match next_arg(args, &mut i, "--socket")
                 .and_then(|s| SocketSpec::parse_cli(s).map_err(|e| e.to_string()))
             {
                 Ok(sock) => sockets.push(sock),
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--tscn" => match next_arg(args, &mut i, "--tscn") {
+                Ok(v) => tscn_out = Some(v.to_string()),
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--manifest" => match next_arg(args, &mut i, "--manifest") {
+                Ok(v) => manifest_out = Some(v.to_string()),
                 Err(msg) => {
                     eprintln!("error: {msg}");
                     return ExitCode::from(2);
@@ -413,11 +475,14 @@ fn run_compile(args: &[String]) -> ExitCode {
     }
     if bake_ao {
         opts.bake_vcolor = Some(BakeOptions {
+            ao_mode,
             ao_rays,
             toon_steps,
             ..BakeOptions::default()
         });
     }
+    opts.bake_maps_res = bake_maps_res;
+    opts.quantize = quantize;
     opts.unlit = unlit;
     opts.optimize_vcache = !no_vcache;
     opts.lod_ratios = lods;
@@ -425,6 +490,7 @@ fn run_compile(args: &[String]) -> ExitCode {
         opts.collider = co;
     }
     opts.max_hulls = max_hulls;
+    opts.max_hull_verts = max_hull_verts;
     opts.sockets = sockets;
 
     let compiled = match loaded {
@@ -451,6 +517,30 @@ fn run_compile(args: &[String]) -> ExitCode {
     if let Err(e) = std::fs::write(p, &compiled.glb) {
         eprintln!("error: failed to write '{out_path}': {e}");
         return ExitCode::from(1);
+    }
+    let glb_name = p
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("asset.glb");
+    if let Some(tp) = &tscn_out {
+        let tscn = generate_godot_tscn(
+            &compiled.report.asset_name,
+            glb_name,
+            &compiled.colliders,
+            &opts.sockets,
+            compiled.report.pivot_offset,
+        );
+        if let Err(e) = std::fs::write(tp, tscn) {
+            eprintln!("error: failed to write '{tp}': {e}");
+            return ExitCode::from(1);
+        }
+    }
+    if let Some(mp) = &manifest_out {
+        let mf = build_asset_manifest(glb_name, &compiled.report, &opts.sockets, None);
+        if let Err(e) = std::fs::write(mp, serde_json::to_string_pretty(&mf).unwrap_or_default()) {
+            eprintln!("error: failed to write '{mp}': {e}");
+            return ExitCode::from(1);
+        }
     }
 
     if json_mode {
@@ -548,6 +638,7 @@ fn run_lods(args: &[String]) -> ExitCode {
         &LodOptions {
             ratios: ratios.clone(),
             engine,
+            max_vol_err_pct: Some(15.0),
         },
     ) {
         Ok(l) => l,
@@ -667,7 +758,15 @@ fn run_collider(args: &[String]) -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let (_, report) = match generate_colliders(&asset_name, &mesh, kind, engine, max_hulls, 0.08) {
+    let (_, report) = match generate_colliders_capped(
+        &asset_name,
+        &mesh,
+        kind,
+        engine,
+        max_hulls,
+        0.08,
+        DEFAULT_MAX_HULL_VERTS,
+    ) {
         Ok(r) => r,
         Err(e) => {
             eprintln!("error: {e}");
@@ -718,6 +817,143 @@ fn run_collider(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn run_batch(args: &[String]) -> ExitCode {
+    let mut inputs: Vec<PathBuf> = Vec::new();
+    let mut out_dir: Option<PathBuf> = None;
+    let mut engine = GameEngine::Godot;
+    let mut jobs = 0usize;
+    let mut quantize = false;
+    let mut bake_maps_res: Option<u32> = None;
+    let mut emit_tscn = false;
+    let mut emit_manifest = false;
+    let mut run_qa = false;
+    let mut json_mode = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out-dir" => match next_arg(args, &mut i, "--out-dir") {
+                Ok(v) => out_dir = Some(PathBuf::from(v)),
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--engine" => match next_arg(args, &mut i, "--engine")
+                .and_then(|s| GameEngine::from_str(s).map_err(|e| e.to_string()))
+            {
+                Ok(e) => engine = e,
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--jobs" | "-j" => match next_arg(args, &mut i, "--jobs")
+                .and_then(|s| s.parse::<usize>().map_err(|_| format!("invalid --jobs '{s}'")))
+            {
+                Ok(v) => jobs = v,
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--quantize" => quantize = true,
+            "--bake-maps" => match next_arg(args, &mut i, "--bake-maps")
+                .and_then(|s| s.parse::<u32>().map_err(|_| format!("invalid --bake-maps '{s}'")))
+            {
+                Ok(v) => bake_maps_res = Some(v),
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--tscn" => emit_tscn = true,
+            "--manifest" => emit_manifest = true,
+            "--qa" => run_qa = true,
+            "--json" => json_mode = true,
+            other if other.starts_with('-') => {
+                eprintln!("error: unknown option '{other}' for `batch`");
+                return ExitCode::from(2);
+            }
+            path_arg => {
+                let p = PathBuf::from(path_arg);
+                if p.is_dir() {
+                    if let Ok(entries) = std::fs::read_dir(&p) {
+                        for entry in entries.flatten() {
+                            let ep = entry.path();
+                            if ep.is_file() {
+                                if let Some(ext) = ep.extension().and_then(|e| e.to_str()) {
+                                    if matches!(
+                                        ext.to_ascii_lowercase().as_str(),
+                                        "forma" | "glb" | "obj" | "stl" | "3mf"
+                                    ) {
+                                        inputs.push(ep);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    inputs.push(p);
+                }
+            }
+        }
+        i += 1;
+    }
+
+    let Some(out_dir) = out_dir else {
+        eprintln!("error: `batch` requires --out-dir <dir>");
+        return ExitCode::from(2);
+    };
+    inputs.sort();
+    let mut tpl = CompileOptions::for_engine(engine, "asset");
+    tpl.quantize = quantize;
+    tpl.bake_maps_res = bake_maps_res;
+
+    let report = match batch_compile_paths(
+        &inputs,
+        &out_dir,
+        &BatchOptions {
+            compile_template: tpl,
+            jobs,
+            emit_tscn,
+            emit_manifest,
+            run_qa,
+        },
+    ) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    if json_mode {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).unwrap_or_default()
+        );
+    } else {
+        println!(
+            "BATCH {}/{} ok (failed={}, qa_failed={}, jobs={}, {:.1} ms, {:.1} meshes/s)",
+            report.succeeded,
+            report.total,
+            report.failed,
+            report.qa_failed,
+            report.jobs,
+            report.elapsed_ms,
+            report.meshes_per_sec
+        );
+    }
+    if report.failed > 0 {
+        ExitCode::from(1)
+    } else if report.qa_failed > 0 {
+        ExitCode::from(3)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
@@ -741,6 +977,7 @@ fn main() -> ExitCode {
         "compile" => run_compile(&args[1..]),
         "lods" => run_lods(&args[1..]),
         "collider" => run_collider(&args[1..]),
+        "batch" => run_batch(&args[1..]),
         other => {
             eprintln!("error: unknown subcommand '{other}' (run `forma-gamedev --help`)");
             ExitCode::from(2)

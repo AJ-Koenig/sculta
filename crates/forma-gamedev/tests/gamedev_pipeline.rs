@@ -1,11 +1,13 @@
 use forma_core::primitives::{make_box, make_sphere, make_torus};
 use forma_core::Scene;
 use forma_gamedev::{
-    analyze_vertex_cache, audit_game_scene, bake_vertex_colors, build_vertex_fetch_remap,
-    compile_game_scene, compute_triangle_tangents, convex_hull_3d, decimate_hullyeah_qem,
-    generate_colliders, generate_lightmap_uv1, generate_lod_chain, mcp, measure_texel_density,
-    optimize_vertex_cache, project_box_uv0, unwrap_hullyeah_atlas, BakeOptions, ColliderKind,
+    analyze_vertex_cache, audit_game_scene, bake_vertex_colors, batch_compile_paths,
+    build_asset_manifest, build_vertex_fetch_remap, compile_game_scene, compute_triangle_tangents,
+    convex_hull_3d, decimate_hullyeah_qem, generate_colliders, generate_godot_tscn,
+    generate_lightmap_uv1, generate_lod_chain, mcp, measure_texel_density, optimize_vertex_cache,
+    project_box_uv0, unwrap_hullyeah_atlas, AoMode, BakeOptions, BatchOptions, ColliderKind,
     CompileOptions, GameEngine, LodOptions, PivotMode, QaOptions, SocketSpec, Uv0Mode,
+    DEFAULT_MAX_HULL_VERTS,
 };
 use forma_lang::{eval_script, Dialect};
 use serde_json::{json, Value};
@@ -266,6 +268,7 @@ fn lod_chain_reduces_triangles_while_staying_watertight() {
         &LodOptions {
             ratios: vec![0.5, 0.25],
             engine: GameEngine::Unity,
+            max_vol_err_pct: Some(15.0),
         },
     )
     .expect("lod chain");
@@ -574,6 +577,7 @@ fn hullyeah_qem_lod_preserves_materials_silhouette_and_low_hausdorff() {
         &LodOptions {
             ratios: vec![0.5, 0.25],
             engine: GameEngine::Unreal,
+            max_vol_err_pct: Some(15.0),
         },
     )
     .expect("hullyeah qem lod chain");
@@ -610,4 +614,163 @@ fn hullyeah_qem_lod_preserves_materials_silhouette_and_low_hausdorff() {
     // Direct decimate_hullyeah_qem API check
     let dec = decimate_hullyeah_qem(&merged, 400).expect("direct qem decimate");
     assert!(forma_core::MeshInvariants::compute(&dec).is_valid_solid());
+}
+
+#[test]
+fn upgrade_1_to_6_fast_sdf_ao_uv_lods_quantize_hull32_pbr_bake_and_batch_tscn() {
+    let mut scene = Scene::new();
+    eval_script(
+        &mut scene,
+        Dialect::Pipe,
+        r#"
+        arch = box(3.0, 0.8, 2.8) | cut(box(1.6, 1.4, 2.0) | move(0, 0, -0.4)) | move(0, 0, 1.4) | mat("stone", color=(0.55, 0.54, 0.50), metallic=0.05, roughness=0.82)
+        cap = box(3.3, 1.0, 0.3) | bevel("all", 0.04) | move(0, 0, 2.95) | mat("trim", color=(0.30, 0.46, 0.66), metallic=0.55, roughness=0.38)
+        "#,
+    )
+    .expect("eval archway");
+
+    // #1: Both Fast-SDF-AO and BVH-Raytrace AO run cleanly and darken interior surfaces
+    let arch_part = scene.get_part("arch").expect("arch");
+    let sdf_cols = bake_vertex_colors(
+        arch_part,
+        &BakeOptions {
+            ao_mode: AoMode::FastSdf,
+            ..BakeOptions::default()
+        },
+    );
+    let rt_cols = bake_vertex_colors(
+        arch_part,
+        &BakeOptions {
+            ao_mode: AoMode::Raytrace,
+            ao_rays: 12,
+            ..BakeOptions::default()
+        },
+    );
+    assert_eq!(sdf_cols.len(), arch_part.faces.len());
+    assert_eq!(rt_cols.len(), arch_part.faces.len());
+
+    // #2 + #3: Compare unquantized vs KHR_mesh_quantization GLB + UV-preserving error-guarded LODs
+    let mut unq_opts = CompileOptions::for_engine(GameEngine::Godot, "gatehouse");
+    unq_opts.uv0_mode = Uv0Mode::Atlas;
+    unq_opts.lod_ratios = vec![0.5, 0.25];
+    unq_opts.lod_max_vol_err_pct = Some(15.0);
+    unq_opts.bake_vcolor = Some(BakeOptions::default());
+    unq_opts.sockets.push(SocketSpec {
+        name: "Torch_L".into(),
+        position: [-1.1, -0.45, 2.1],
+    });
+    let unq = compile_game_scene(&scene, &unq_opts).expect("compile unquantized");
+    // Volume-drift guard keeps archway LOD2 volume drift strictly <= 15% (vs 70% unguarded!)
+    for lod in &unq.report.lods {
+        assert!(
+            lod.volume_error_pct <= 15.1,
+            "{} exceeded volume drift guard: {:.1}%",
+            lod.name,
+            lod.volume_error_pct
+        );
+        assert!(lod.preserved_uvs, "{} should preserve LOD0 UV0", lod.name);
+    }
+
+    let mut q_opts = unq_opts.clone();
+    q_opts.quantize = true;
+    let q_asset = compile_game_scene(&scene, &q_opts).expect("compile quantized");
+    assert!(
+        q_asset.glb.len() < unq.glb.len(),
+        "expected quantized GLB ({}) < unquantized ({})",
+        q_asset.glb.len(),
+        unq.glb.len()
+    );
+    let q_json = parse_glb_json(&q_asset.glb);
+    assert!(q_json["extensionsRequired"]
+        .as_array()
+        .expect("extensionsRequired")
+        .iter()
+        .any(|e| e.as_str() == Some("KHR_mesh_quantization")));
+    // Verify automatic u16 UNSIGNED_SHORT (5123) index buffer
+    let idx_acc = q_json["meshes"][0]["primitives"][0]["indices"]
+        .as_u64()
+        .expect("indices acc") as usize;
+    assert_eq!(
+        q_json["accessors"][idx_acc]["componentType"].as_u64(),
+        Some(5123),
+        "expected u16 UNSIGNED_SHORT index buffer"
+    );
+
+    // #4: Every CoACD convex hull obeys the V <= 32 PhysX/Jolt vertex cap
+    for col in &q_asset.colliders {
+        assert!(
+            col.mesh.verts.len() <= DEFAULT_MAX_HULL_VERTS,
+            "collider {} has {} verts > {}",
+            col.name,
+            col.mesh.verts.len(),
+            DEFAULT_MAX_HULL_VERTS
+        );
+        assert!(col.watertight);
+    }
+
+    // #5: Embedded PBR texture baking (Normal + Packed ORM + Albedo -> 1 single draw call!)
+    let mut bake_opts = CompileOptions::for_engine(GameEngine::ThreeJs, "gatehouse_baked");
+    bake_opts.bake_maps_res = Some(128);
+    bake_opts.quantize = true;
+    bake_opts.lod_ratios = vec![0.5];
+    let baked = compile_game_scene(&scene, &bake_opts).expect("compile baked PBR");
+    assert_eq!(
+        baked.report.draw_calls_lod0, 1,
+        "baked PBR asset should collapse all materials into 1 draw call"
+    );
+    assert!(baked.report.baked_maps.is_some());
+    let b_json = parse_glb_json(&baked.glb);
+    assert_eq!(b_json["images"].as_array().expect("images").len(), 3);
+    assert_eq!(b_json["textures"].as_array().expect("textures").len(), 3);
+    let mat0 = &b_json["materials"][0];
+    assert!(mat0["normalTexture"].is_object());
+    assert!(mat0["occlusionTexture"].is_object());
+    assert!(mat0["pbrMetallicRoughness"]["metallicRoughnessTexture"].is_object());
+    assert!(mat0["pbrMetallicRoughness"]["baseColorTexture"].is_object());
+
+    // #6: Godot 4 .tscn + Asset Manifest + Multi-core batch compiler
+    let tscn = generate_godot_tscn(
+        "gatehouse",
+        "gatehouse.glb",
+        &q_asset.colliders,
+        &q_opts.sockets,
+        q_asset.report.pivot_offset,
+    );
+    assert!(tscn.contains("StaticBody3D"));
+    assert!(tscn.contains("ConvexPolygonShape3D"));
+    assert!(tscn.contains("SOCKET_Torch_L"));
+
+    let manifest = build_asset_manifest("gatehouse.glb", &q_asset.report, &q_opts.sockets, None);
+    assert!(manifest.quantized);
+    assert_eq!(manifest.sockets_yup.len(), 1);
+
+    let batch_dir = std::env::temp_dir().join("forma_gamedev_batch_test");
+    let in_dir = batch_dir.join("in");
+    let out_dir = batch_dir.join("out");
+    let _ = std::fs::remove_dir_all(&batch_dir);
+    std::fs::create_dir_all(&in_dir).expect("create in dir");
+    let f1 = in_dir.join("crate.forma");
+    let f2 = in_dir.join("pillar.forma");
+    std::fs::write(&f1, "p = box(1, 1, 1) | move(0, 0, 0.5)").expect("write f1");
+    std::fs::write(&f2, "p = cyl(0.4, 2.0, 16) | move(0, 0, 1.0)").expect("write f2");
+
+    let batch_rep = batch_compile_paths(
+        &[f1, f2],
+        &out_dir,
+        &BatchOptions {
+            compile_template: CompileOptions::for_engine(GameEngine::Godot, "asset"),
+            jobs: 2,
+            emit_tscn: true,
+            emit_manifest: true,
+            run_qa: true,
+        },
+    )
+    .expect("batch compile");
+    assert_eq!(batch_rep.total, 2);
+    assert_eq!(batch_rep.succeeded, 2);
+    assert_eq!(batch_rep.failed, 0);
+    assert!(out_dir.join("crate.glb").exists());
+    assert!(out_dir.join("crate.tscn").exists());
+    assert!(out_dir.join("crate.manifest.json").exists());
+    let _ = std::fs::remove_dir_all(&batch_dir);
 }

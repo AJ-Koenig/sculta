@@ -9,13 +9,14 @@
 //! - `gamedev_lods`: Generate a watertight LOD chain (`LOD0..N`) with volume-drift & ACMR metrics.
 //! - `gamedev_collider`: Generate physics colliders (`box`, `sphere`, `capsule`, `convex_hull`, `convex_decomp`).
 
-use crate::collider::{generate_colliders, ColliderKind};
+use crate::collider::{generate_colliders_capped, ColliderKind, DEFAULT_MAX_HULL_VERTS};
 use crate::engine::{GameEngine, PivotMode, SocketSpec};
 use crate::lod::{generate_lod_chain, LodOptions};
 use crate::pack_glb::{compile_game_mesh, compile_game_scene, CompileOptions};
 use crate::qa::{audit_game_mesh, audit_game_scene, QaOptions};
+use crate::sidecar::{build_asset_manifest, generate_godot_tscn};
 use crate::uvs::Uv0Mode;
-use crate::vcolor::BakeOptions;
+use crate::vcolor::{AoMode, BakeOptions};
 use crate::{load_game_path_or_inline, LoadedGameInput};
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
@@ -24,16 +25,15 @@ use std::str::FromStr;
 
 #[must_use]
 pub fn tools_list_json() -> Value {
-    json!([
-        {
+    let presets = json!({
             "name": "gamedev_presets",
             "description": "List built-in target game engine presets (godot, unity, unreal, threejs, bevy), naming conventions (UBX_/UCX_/-convcolonly/SOCKET_/_LODN), and default budgets.",
             "inputSchema": {
                 "type": "object",
                 "properties": {}
             }
-        },
-        {
+        });
+    let check = json!({
             "name": "gamedev_check",
             "description": "Run the 8-check deterministic Game-Readiness QA Gate (tri budget, draw calls, watertightness, degenerate tris, UV texel density, Forsyth ACMR, scale sanity, pivot grounding) on a .forma/.glb/.obj/.stl file or inline Forma-Pipe script.",
             "inputSchema": {
@@ -47,47 +47,57 @@ pub fn tools_list_json() -> Value {
                 },
                 "required": ["input"]
             }
-        },
-        {
-            "name": "gamedev_compile",
-            "description": "Compile a Forma script or mesh into an engine-ready binary .glb with non-boolean multi-material batching, pivot normalization, world-scale box UV0, lightmap UV1, MikkTSpace TANGENT, optional raycast AO/toon COLOR_0, Forsyth vertex-cache optimization, LODs, CoACD convex colliders, and SOCKET_ nodes.",
-            "inputSchema": {
+        });
+    let mut compile_props = serde_json::Map::new();
+    for (k, v) in [
+        ("input", json!({ "type": "string", "description": "Path to .forma/.glb/.obj/.stl or inline Forma-Pipe script" })),
+        ("out", json!({ "type": "string", "description": "Output .glb file path" })),
+        ("engine", json!({ "type": "string", "enum": ["godot", "unity", "unreal", "threejs", "bevy"] })),
+        ("name", json!({ "type": "string", "description": "Asset root name used for LOD/collider naming" })),
+        ("pivot", json!({ "type": "string", "enum": ["keep", "bottom_center", "center", "bottom_corner"] })),
+        ("uv0_mode", json!({ "type": "string", "enum": ["box", "atlas"] })),
+        ("box_uv_meters", json!({ "type": "number" })),
+        ("generate_uv1", json!({ "type": "boolean" })),
+        ("uv1_res", json!({ "type": "integer" })),
+        ("generate_tangents", json!({ "type": "boolean" })),
+        ("bake_vcolor", json!({ "type": "boolean" })),
+        ("ao_mode", json!({ "type": "string", "enum": ["fast_sdf", "raytrace"] })),
+        ("ao_rays", json!({ "type": "integer" })),
+        ("toon_steps", json!({ "type": "integer" })),
+        ("bake_maps_res", json!({ "type": "integer", "description": "Bake embedded Normal+ORM+Albedo PNGs at this resolution into 1 draw call" })),
+        ("quantize", json!({ "type": "boolean", "description": "Enable KHR_mesh_quantization (~2x smaller GLB)" })),
+        ("unlit", json!({ "type": "boolean" })),
+        ("optimize_vcache", json!({ "type": "boolean" })),
+        ("lod_ratios", json!({ "type": "array", "items": { "type": "number" } })),
+        ("collider", json!({ "type": "string", "enum": ["none", "box", "sphere", "capsule", "convex_hull", "convex_decomp"] })),
+        ("max_hulls", json!({ "type": "integer" })),
+        ("max_hull_verts", json!({ "type": "integer" })),
+        ("tscn_out", json!({ "type": "string" })),
+        ("manifest_out", json!({ "type": "string" })),
+        ("sockets", json!({
+            "type": "array",
+            "items": {
                 "type": "object",
                 "properties": {
-                    "input": { "type": "string", "description": "Path to .forma/.glb/.obj/.stl or inline Forma-Pipe script" },
-                    "out": { "type": "string", "description": "Output .glb file path" },
-                    "engine": { "type": "string", "enum": ["godot", "unity", "unreal", "threejs", "bevy"] },
-                    "name": { "type": "string", "description": "Asset root name used for LOD/collider naming" },
-                    "pivot": { "type": "string", "enum": ["keep", "bottom_center", "center", "bottom_corner"] },
-                    "uv0_mode": { "type": "string", "enum": ["box", "atlas"], "description": "UV0 mode: world-scale box projection or Hullyeah adaptive non-overlapping ARAP+MaxRects atlas" },
-                    "box_uv_meters": { "type": "number", "description": "Meters per UV0 tile when uv0_mode=box (default 1.0)" },
-                    "generate_uv1": { "type": "boolean" },
-                    "uv1_res": { "type": "integer" },
-                    "generate_tangents": { "type": "boolean" },
-                    "bake_vcolor": { "type": "boolean", "description": "Bake raycast AO + Z gradient + directional ramp into COLOR_0" },
-                    "ao_rays": { "type": "integer" },
-                    "toon_steps": { "type": "integer" },
-                    "unlit": { "type": "boolean", "description": "Emit KHR_materials_unlit" },
-                    "optimize_vcache": { "type": "boolean" },
-                    "lod_ratios": { "type": "array", "items": { "type": "number" } },
-                    "collider": { "type": "string", "enum": ["none", "box", "sphere", "capsule", "convex_hull", "convex_decomp"] },
-                    "max_hulls": { "type": "integer" },
-                    "sockets": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "name": { "type": "string" },
-                                "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
-                            },
-                            "required": ["name", "position"]
-                        }
-                    }
+                    "name": { "type": "string" },
+                    "position": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
                 },
-                "required": ["input", "out"]
+                "required": ["name", "position"]
             }
-        },
-        {
+        })),
+    ] {
+        compile_props.insert(k.to_string(), v);
+    }
+    let compile = json!({
+        "name": "gamedev_compile",
+        "description": "Compile a Forma script or mesh into an engine-ready binary .glb with non-boolean multi-material batching (or 1-draw-call baked PBR/ORM), pivot normalization, Box/Hullyeah Atlas UV0, lightmap UV1, MikkTSpace TANGENT, Fast-SDF-AO COLOR_0, KHR_mesh_quantization, Forsyth vcache, UV-preserving LODs, CoACD colliders (V<=32), SOCKET_ nodes, and optional .tscn/.manifest.json.",
+        "inputSchema": {
+            "type": "object",
+            "properties": Value::Object(compile_props),
+            "required": ["input", "out"]
+        }
+    });
+    let lods = json!({
             "name": "gamedev_lods",
             "description": "Generate a watertight LOD chain (LOD0..N) with triangle counts, volume-error %, and Forsyth ACMR metrics, optionally exporting to .glb.",
             "inputSchema": {
@@ -101,8 +111,8 @@ pub fn tools_list_json() -> Value {
                 },
                 "required": ["input"]
             }
-        },
-        {
+        });
+    let collider = json!({
             "name": "gamedev_collider",
             "description": "Generate engine-named physics colliders (box, sphere, capsule, convex_hull, or CoACD-style convex_decomp) with concavity & tightness metrics, optionally exporting to .glb.",
             "inputSchema": {
@@ -118,8 +128,8 @@ pub fn tools_list_json() -> Value {
                 },
                 "required": ["input"]
             }
-        }
-    ])
+        });
+    Value::Array(vec![presets, check, compile, lods, collider])
 }
 
 fn parse_engine(args: &Value) -> crate::Result<GameEngine> {
@@ -201,6 +211,9 @@ fn call_tool(name: &str, args: &Value) -> std::result::Result<Value, String> {
                 .unwrap_or(false)
             {
                 let mut bake = BakeOptions::default();
+                if let Some(m) = args.get("ao_mode").and_then(Value::as_str) {
+                    bake.ao_mode = AoMode::from_str(m).map_err(|e| e.to_string())?;
+                }
                 if let Some(rays) = args.get("ao_rays").and_then(Value::as_u64) {
                     bake.ao_rays = rays as usize;
                 }
@@ -208,6 +221,12 @@ fn call_tool(name: &str, args: &Value) -> std::result::Result<Value, String> {
                     bake.toon_steps = Some(steps.clamp(2, 16) as u8);
                 }
                 opts.bake_vcolor = Some(bake);
+            }
+            if let Some(res) = args.get("bake_maps_res").and_then(Value::as_u64) {
+                opts.bake_maps_res = Some(res as u32);
+            }
+            if let Some(q) = args.get("quantize").and_then(Value::as_bool) {
+                opts.quantize = q;
             }
             if let Some(b) = args.get("unlit").and_then(Value::as_bool) {
                 opts.unlit = b;
@@ -227,6 +246,9 @@ fn call_tool(name: &str, args: &Value) -> std::result::Result<Value, String> {
             }
             if let Some(mh) = args.get("max_hulls").and_then(Value::as_u64) {
                 opts.max_hulls = mh as usize;
+            }
+            if let Some(mhv) = args.get("max_hull_verts").and_then(Value::as_u64) {
+                opts.max_hull_verts = mhv as usize;
             }
             if let Some(socks) = args.get("sockets").and_then(Value::as_array) {
                 for s in socks {
@@ -265,6 +287,25 @@ fn call_tool(name: &str, args: &Value) -> std::result::Result<Value, String> {
                 }
             }
             std::fs::write(p, &compiled.glb).map_err(|e| e.to_string())?;
+            let glb_name = p
+                .file_name()
+                .and_then(|s| s.to_str())
+                .unwrap_or("asset.glb");
+            if let Some(tscn_path) = args.get("tscn_out").and_then(Value::as_str) {
+                let tscn = generate_godot_tscn(
+                    &compiled.report.asset_name,
+                    glb_name,
+                    &compiled.colliders,
+                    &opts.sockets,
+                    compiled.report.pivot_offset,
+                );
+                std::fs::write(tscn_path, tscn).map_err(|e| e.to_string())?;
+            }
+            if let Some(mf_path) = args.get("manifest_out").and_then(Value::as_str) {
+                let mf = build_asset_manifest(glb_name, &compiled.report, &opts.sockets, None);
+                let txt = serde_json::to_string_pretty(&mf).map_err(|e| e.to_string())?;
+                std::fs::write(mf_path, txt).map_err(|e| e.to_string())?;
+            }
             Ok(json!({
                 "out": out_path,
                 "report": compiled.report
@@ -295,6 +336,7 @@ fn call_tool(name: &str, args: &Value) -> std::result::Result<Value, String> {
                 &LodOptions {
                     ratios: ratios.clone(),
                     engine,
+                    max_vol_err_pct: Some(15.0),
                 },
             )
             .map_err(|e| e.to_string())?;
@@ -342,13 +384,14 @@ fn call_tool(name: &str, args: &Value) -> std::result::Result<Value, String> {
                 .and_then(Value::as_f64)
                 .unwrap_or(0.08);
             let mesh = loaded.into_merged_mesh().map_err(|e| e.to_string())?;
-            let (_, report) = generate_colliders(
+            let (_, report) = generate_colliders_capped(
                 &asset_name,
                 &mesh,
                 kind,
                 engine,
                 max_hulls,
                 concavity_threshold,
+                DEFAULT_MAX_HULL_VERTS,
             )
             .map_err(|e| e.to_string())?;
 

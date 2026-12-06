@@ -1,8 +1,11 @@
-//! Feature-preserving watertight LOD chain generator (`LOD0`, `LOD1`, `LOD2`, ...) powered by
-//! Hullyeah's `int8` QEM Feature-Preservation MLP (`qem_policy.rs`), material-seam protection,
-//! boundary-plane quadrics, strict link-condition manifold guards, Hausdorff surface-deviation
-//! reporting, and Forsyth vertex-cache ACMR metrics.
+//! Feature-preserving watertight LOD chain generator (`LOD0`, `LOD1`, `LOD2`, ...) powered by:
+//! - Hullyeah's `int8` QEM Feature-Preservation MLP (`qem_policy.rs`, 14 live 1-ring features)
+//! - Material-seam & UV-seam protection + **LOD0 `TEXCOORD_0` interpolation/preservation** across
+//!   collapses so `LOD1..N` share `LOD0`'s exact baked Normal/ORM/Albedo texture atlas
+//! - **Error-bounded volume-drift stop guard** so low-poly props never collapse doorways/holes
+//! - BVH-accelerated exact Hausdorff % deviation & Forsyth vertex-cache ACMR reporting
 
+use crate::bvh::TriBvh;
 use crate::engine::GameEngine;
 use crate::qem_policy::{extract_live_qem_features, score_qem_multiplier, QemMeshState};
 use crate::vcache::{analyze_vertex_cache, optimize_vertex_cache};
@@ -20,6 +23,9 @@ pub struct LodOptions {
     /// Target ratios for `LOD1`, `LOD2`, ... (e.g. `[0.5, 0.25]`). `LOD0` is always the full mesh.
     pub ratios: Vec<f64>,
     pub engine: GameEngine,
+    /// Maximum allowed cumulative volume drift (%) before stopping further collapses (`None` = disabled).
+    /// Default `Some(15.0)` protects low-poly archways/doorways from collapsing to hit an aggressive ratio.
+    pub max_vol_err_pct: Option<f64>,
 }
 
 impl Default for LodOptions {
@@ -27,6 +33,7 @@ impl Default for LodOptions {
         Self {
             ratios: vec![0.5, 0.25],
             engine: GameEngine::Godot,
+            max_vol_err_pct: Some(15.0),
         }
     }
 }
@@ -39,6 +46,7 @@ pub struct LodSummary {
     pub vertex_count: usize,
     pub triangle_count: usize,
     pub watertight: bool,
+    pub preserved_uvs: bool,
     pub volume: f64,
     pub volume_error_pct: f64,
     /// Maximum LOD vertex-to-LOD0 surface Hausdorff deviation as % of LOD0 bbox diagonal.
@@ -53,7 +61,7 @@ pub struct LodLevel {
     pub mesh: PolyMesh,
 }
 
-/// Compact symmetric 4×4 quadric error matrix `Q = [q0..q9]` (`a^2, ab, ac, ad, b^2, bc, bd, c^2, cd, d^2`).
+/// Compact symmetric 4×4 quadric error matrix `Q = [q0..q9]`.
 #[derive(Debug, Clone, Copy)]
 struct SymMat4 {
     m: [f64; 10],
@@ -170,7 +178,6 @@ impl PartialEq for CollapseCandidate {
 impl Eq for CollapseCandidate {}
 impl Ord for CollapseCandidate {
     fn cmp(&self, other: &Self) -> Ordering {
-        // Min-heap: lower cost pops first
         other
             .cost
             .total_cmp(&self.cost)
@@ -193,6 +200,7 @@ struct QemScoreContext<'a> {
     vert_ver: &'a [u32],
     is_boundary: &'a [bool],
     is_mat_seam: &'a [bool],
+    is_uv_seam: &'a [bool],
     diag: f64,
     diag2: f64,
 }
@@ -248,6 +256,9 @@ fn score_collapse_candidate(ctx: &QemScoreContext<'_>, u: usize, v: usize) -> Co
     if ctx.is_mat_seam[u] != ctx.is_mat_seam[v] {
         cost += 0.25;
     }
+    if ctx.is_uv_seam[u] != ctx.is_uv_seam[v] {
+        cost += 0.35;
+    }
     CollapseCandidate {
         cost,
         u,
@@ -258,15 +269,24 @@ fn score_collapse_candidate(ctx: &QemScoreContext<'_>, u: usize, v: usize) -> Co
     }
 }
 
+#[inline]
+fn signed_tet6(a: Vec3, b: Vec3, c: Vec3) -> f64 {
+    a.dot(b.cross(c))
+}
+
 /// Feature-preserving Garland-Heckbert QEM edge-collapse decimator guided by Hullyeah's
 /// compiled-in `int8` QEM Feature-Preservation MLP (`qem_policy.rs`).
-///
-/// Preserves:
-/// - Sharp silhouettes & creases (via 14 live 1-ring features: dihedral, normal tilt, volume drift, sliver quality)
-/// - Multi-material seams (`mat_id` preserved per triangle + seam drift penalty)
-/// - Open boundaries (`25×` perpendicular preservation quadric)
-/// - Watertight manifold topology (exact link-condition check + fold-over rejection `dot >= 0.2`)
 pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<PolyMesh> {
+    decimate_hullyeah_qem_guarded(mesh, target_tris, Some(15.0))
+}
+
+/// Feature-preserving QEM decimator with configurable cumulative volume-drift guard (%)
+/// and automatic per-corner `TEXCOORD_0` preservation/interpolation when `mesh` carries UVs.
+pub fn decimate_hullyeah_qem_guarded(
+    mesh: &PolyMesh,
+    target_tris: usize,
+    max_vol_err_pct: Option<f64>,
+) -> Result<PolyMesh> {
     if mesh.faces.is_empty() || mesh.verts.is_empty() {
         return Err(GameError::InvalidGeometry(
             "cannot decimate empty mesh".into(),
@@ -274,12 +294,21 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
     }
 
     let target_tris = target_tris.max(4);
+    let has_uvs = mesh
+        .faces
+        .iter()
+        .all(|f| f.uvs.len() == f.verts.len() && !f.uvs.is_empty());
+
     let mut tris: Vec<[usize; 3]> = Vec::new();
     let mut tri_mat: Vec<u16> = Vec::new();
+    let mut tri_uvs: Vec<[[f32; 2]; 3]> = Vec::new();
     for (fi, f) in mesh.faces.iter().enumerate() {
         for [c0, c1, c2] in mesh.triangulate_face_corners(fi) {
             tris.push([f.verts[c0], f.verts[c1], f.verts[c2]]);
             tri_mat.push(f.mat_id);
+            if has_uvs {
+                tri_uvs.push([f.uvs[c0], f.uvs[c1], f.uvs[c2]]);
+            }
         }
     }
     if tris.len() <= target_tris {
@@ -296,10 +325,12 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
     let mut quadrics = vec![SymMat4::zero(); nv];
 
     let mut edge_cnt: HashMap<(usize, usize), usize> = HashMap::with_capacity(nt * 2);
+    let mut init_vol6 = 0.0_f64;
     for (ti, &t) in tris.iter().enumerate() {
         let a = verts[t[0]];
         let b = verts[t[1]];
         let c = verts[t[2]];
+        init_vol6 += signed_tet6(a, b, c);
         let cr = (b - a).cross(c - a);
         let len = cr.len();
         if len > 1e-12 {
@@ -318,8 +349,10 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
             *edge_cnt.entry(k).or_insert(0) += 1;
         }
     }
+    let mut cur_vol6 = init_vol6;
+    let init_vol6_abs = init_vol6.abs();
 
-    // Detect material-seam vertices so multi-material borders remain sharp across LODs
+    // Detect material-seam vertices
     let mut is_mat_seam = vec![false; nv];
     if mesh.materials.len() > 1 {
         for vi in 0..nv {
@@ -334,7 +367,27 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
         }
     }
 
-    // Add strong 25× perpendicular preservation planes along boundary edges
+    // Detect UV-seam vertices so LOD collapses respect chart boundaries
+    let mut is_uv_seam = vec![false; nv];
+    if has_uvs {
+        let mut first_uv: Vec<Option<[f32; 2]>> = vec![None; nv];
+        for (ti, &t) in tris.iter().enumerate() {
+            for k in 0..3 {
+                let vi = t[k];
+                let uv = tri_uvs[ti][k];
+                match first_uv[vi] {
+                    None => first_uv[vi] = Some(uv),
+                    Some(prev) => {
+                        if (prev[0] - uv[0]).abs() > 1e-3 || (prev[1] - uv[1]).abs() > 1e-3 {
+                            is_uv_seam[vi] = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Add 25× perpendicular preservation planes along boundary edges
     let mut is_boundary_vert = vec![false; nv];
     for (&(u, v), &cnt) in &edge_cnt {
         if cnt == 1 {
@@ -364,6 +417,7 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
             vert_ver: &vert_ver,
             is_boundary: &is_boundary_vert,
             is_mat_seam: &is_mat_seam,
+            is_uv_seam: &is_uv_seam,
             diag,
             diag2,
         };
@@ -386,7 +440,7 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
             continue;
         }
 
-        // Exact link-condition manifold check: |N(u) ∩ N(v)| == shared_tris.len()
+        // Exact link-condition manifold check
         let mut u_nbrs: HashSet<usize> = HashSet::new();
         let mut v_nbrs: HashSet<usize> = HashSet::new();
         let mut shared_tris: Vec<usize> = Vec::new();
@@ -421,13 +475,20 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
             continue;
         }
 
-        // Reject normal flip / fold-over on all surviving adjacent triangles
+        // Reject normal flip / fold-over AND compute exact local volume delta for stop guard
         let mut flip = false;
+        let mut local_vol6_before = 0.0_f64;
+        let mut local_vol6_after = 0.0_f64;
+        for &ti in &shared_tris {
+            let t = tris[ti];
+            local_vol6_before += signed_tet6(verts[t[0]], verts[t[1]], verts[t[2]]);
+        }
         for &ti in vert_tris[u].iter().chain(vert_tris[v].iter()) {
             if !tri_alive[ti] || shared_tris.contains(&ti) {
                 continue;
             }
             let t = tris[ti];
+            local_vol6_before += signed_tet6(verts[t[0]], verts[t[1]], verts[t[2]]);
             let old_n = (verts[t[1]] - verts[t[0]])
                 .cross(verts[t[2]] - verts[t[0]])
                 .normalized();
@@ -446,6 +507,7 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
             } else {
                 verts[t[2]]
             };
+            local_vol6_after += signed_tet6(p0, p1, p2);
             let new_cross = (p1 - p0).cross(p2 - p0);
             let new_len = new_cross.len();
             if new_len < 2e-9 || (new_cross / new_len).dot(old_n) < 0.2 {
@@ -457,11 +519,85 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
             continue;
         }
 
+        // Volume-drift stop guard: reject collapses that collapse doorways/silhouettes on low-poly meshes
+        let next_vol6 = cur_vol6 + (local_vol6_after - local_vol6_before);
+        if let Some(max_pct) = max_vol_err_pct {
+            if init_vol6_abs > 1e-12 {
+                let err_pct = ((next_vol6.abs() - init_vol6_abs).abs() / init_vol6_abs) * 100.0;
+                if err_pct > max_pct {
+                    continue;
+                }
+            }
+        }
+
+        // Interpolate per-corner UVs smoothly along the collapsed edge when charts agree
+        if has_uvs {
+            let edge_vec = verts[v] - verts[u];
+            let el2 = edge_vec.len_sq();
+            let t_param = if el2 > 1e-14 {
+                ((cand.pos - verts[u]).dot(edge_vec) / el2).clamp(0.0, 1.0) as f32
+            } else {
+                0.5_f32
+            };
+            // Gather canonical (uv_u, uv_v) pairs from shared triangles so smooth interior charts interpolate cleanly
+            let mut shared_uv_pairs: Vec<([f32; 2], [f32; 2])> = Vec::with_capacity(shared_tris.len());
+            for &sti in &shared_tris {
+                let st = tris[sti];
+                let mut uu = None;
+                let mut uv = None;
+                for k in 0..3 {
+                    if st[k] == u {
+                        uu = Some(tri_uvs[sti][k]);
+                    } else if st[k] == v {
+                        uv = Some(tri_uvs[sti][k]);
+                    }
+                }
+                if let (Some(a), Some(b)) = (uu, uv) {
+                    shared_uv_pairs.push((a, b));
+                }
+            }
+            let interp_corner = |cur_uv: [f32; 2], is_u: bool| -> [f32; 2] {
+                for &(a, b) in &shared_uv_pairs {
+                    let anchor = if is_u { a } else { b };
+                    if (anchor[0] - cur_uv[0]).abs() < 1e-3 && (anchor[1] - cur_uv[1]).abs() < 1e-3
+                    {
+                        return [
+                            a[0] + (b[0] - a[0]) * t_param,
+                            a[1] + (b[1] - a[1]) * t_param,
+                        ];
+                    }
+                }
+                cur_uv
+            };
+            for &ti in &vert_tris[u] {
+                if !tri_alive[ti] || shared_tris.contains(&ti) {
+                    continue;
+                }
+                for k in 0..3 {
+                    if tris[ti][k] == u {
+                        tri_uvs[ti][k] = interp_corner(tri_uvs[ti][k], true);
+                    }
+                }
+            }
+            for &ti in &vert_tris[v] {
+                if !tri_alive[ti] || shared_tris.contains(&ti) {
+                    continue;
+                }
+                for k in 0..3 {
+                    if tris[ti][k] == v {
+                        tri_uvs[ti][k] = interp_corner(tri_uvs[ti][k], false);
+                    }
+                }
+            }
+        }
+
         // Commit collapse v -> u at cand.pos
+        cur_vol6 = next_vol6;
         verts[u] = cand.pos;
         quadrics[u] = quadrics[u].add(&quadrics[v]);
         is_boundary_vert[u] = is_boundary_vert[u] || is_boundary_vert[v];
         is_mat_seam[u] = is_mat_seam[u] || is_mat_seam[v];
+        is_uv_seam[u] = is_uv_seam[u] || is_uv_seam[v];
         vert_alive[v] = false;
         vert_ver[u] = vert_ver[u].wrapping_add(1);
 
@@ -512,6 +648,7 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
             vert_ver: &vert_ver,
             is_boundary: &is_boundary_vert,
             is_mat_seam: &is_mat_seam,
+            is_uv_seam: &is_uv_seam,
             diag,
             diag2,
         };
@@ -521,7 +658,7 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
         }
     }
 
-    // Compact surviving vertices and triangles back into a clean PolyMesh
+    // Compact surviving vertices and triangles back into a clean PolyMesh (preserving UVs & mat_id!)
     let mut out = PolyMesh::new();
     out.materials = mesh.materials.clone();
     out.smooth_angle_deg = mesh.smooth_angle_deg;
@@ -534,97 +671,32 @@ pub fn decimate_hullyeah_qem(mesh: &PolyMesh, target_tris: usize) -> Result<Poly
         }
         let mut mapped = [0usize; 3];
         for (k, &old_v) in t.iter().enumerate() {
-            mapped[k] = *v_map.entry(old_v).or_insert_with(|| out.add_vert(verts[old_v]));
+            mapped[k] = *v_map
+                .entry(old_v)
+                .or_insert_with(|| out.add_vert(verts[old_v]));
         }
         if mapped[0] != mapped[1] && mapped[1] != mapped[2] && mapped[2] != mapped[0] {
             let fi = out.add_face(smallvec![mapped[0], mapped[1], mapped[2]], 100, None);
             out.faces[fi].mat_id = tri_mat[ti];
+            if has_uvs {
+                out.faces[fi].uvs = tri_uvs[ti].to_vec();
+            }
         }
     }
     Ok(out)
 }
 
-fn point_to_tri_dist_sq(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> f64 {
-    let ab = b - a;
-    let ac = c - a;
-    let ap = p - a;
-    let d1 = ab.dot(ap);
-    let d2 = ac.dot(ap);
-    if d1 <= 0.0 && d2 <= 0.0 {
-        return ap.len_sq();
-    }
-    let bp = p - b;
-    let d3 = ab.dot(bp);
-    let d4 = ac.dot(bp);
-    if d3 >= 0.0 && d4 <= d3 {
-        return bp.len_sq();
-    }
-    let vc = d1 * d4 - d3 * d2;
-    if vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0 {
-        let v = d1 / (d1 - d3);
-        return (p - (a + ab * v)).len_sq();
-    }
-    let cp = p - c;
-    let d5 = ab.dot(cp);
-    let d6 = ac.dot(cp);
-    if d6 >= 0.0 && d5 <= d6 {
-        return cp.len_sq();
-    }
-    let vb = d5 * d2 - d1 * d6;
-    if vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0 {
-        let w = d2 / (d2 - d6);
-        return (p - (a + ac * w)).len_sq();
-    }
-    let va = d3 * d6 - d5 * d4;
-    if va <= 0.0 && (d4 - d3) >= 0.0 && (d5 - d6) >= 0.0 {
-        let w = (d4 - d3) / ((d4 - d3) + (d5 - d6));
-        return (p - (b + (c - b) * w)).len_sq();
-    }
-    let denom = 1.0 / (va + vb + vc).max(1e-18);
-    let v = vb * denom;
-    let w = vc * denom;
-    (p - (a + ab * v + ac * w)).len_sq()
-}
-
-/// Measure maximum LOD vertex-to-LOD0 surface distance as % of LOD0 bbox diagonal.
-fn measure_hausdorff_pct(lod_mesh: &PolyMesh, ref_mesh: &PolyMesh, diag: f64) -> f64 {
-    if lod_mesh.verts.is_empty() || ref_mesh.faces.is_empty() || diag <= 1e-9 {
+/// BVH-accelerated maximum LOD vertex-to-LOD0 surface distance as % of LOD0 bbox diagonal.
+fn measure_hausdorff_pct(lod_mesh: &PolyMesh, ref_bvh: &TriBvh, diag: f64) -> f64 {
+    if lod_mesh.verts.is_empty() || ref_bvh.is_empty() || diag <= 1e-9 {
         return 0.0;
     }
-    let mut ref_tris: Vec<(Vec3, Vec3, Vec3, Vec3, Vec3)> = Vec::new();
-    for (fi, f) in ref_mesh.faces.iter().enumerate() {
-        for [c0, c1, c2] in ref_mesh.triangulate_face_corners(fi) {
-            let a = ref_mesh.verts[f.verts[c0]];
-            let b = ref_mesh.verts[f.verts[c1]];
-            let c = ref_mesh.verts[f.verts[c2]];
-            ref_tris.push((a, b, c, a.min(b).min(c), a.max(b).max(c)));
-        }
-    }
-    if ref_tris.is_empty() {
-        return 0.0;
-    }
-
     let mut max_d2 = 0.0_f64;
     for &p in &lod_mesh.verts {
-        let mut best_d2 = f64::INFINITY;
-        for &(a, b, c, bmin, bmax) in &ref_tris {
-            // Fast AABB lower-bound prune
-            let dx = (bmin.x - p.x).max(0.0).max(p.x - bmax.x);
-            let dy = (bmin.y - p.y).max(0.0).max(p.y - bmax.y);
-            let dz = (bmin.z - p.z).max(0.0).max(p.z - bmax.z);
-            if dx * dx + dy * dy + dz * dz >= best_d2 {
-                continue;
+        if let Some((_, _, _, d2)) = ref_bvh.closest_point(p) {
+            if d2.is_finite() && d2 > max_d2 {
+                max_d2 = d2;
             }
-            let d2 = point_to_tri_dist_sq(p, a, b, c);
-            if d2 < best_d2 {
-                best_d2 = d2;
-                if best_d2 <= 1e-14 {
-                    break;
-                }
-            }
-        }
-        if best_d2.is_finite() && best_d2 > max_d2 {
-            max_d2 = best_d2;
         }
     }
     (max_d2.sqrt() / diag) * 100.0
@@ -647,7 +719,7 @@ fn summarize_lod(
     name: String,
     target_ratio: f64,
     mesh: &PolyMesh,
-    ref_lod0: &PolyMesh,
+    ref_bvh: &TriBvh,
     lod0_vol: f64,
     lod0_diag: f64,
 ) -> LodSummary {
@@ -661,13 +733,18 @@ fn summarize_lod(
     let hausdorff_pct = if index == 0 {
         0.0
     } else {
-        measure_hausdorff_pct(mesh, ref_lod0, lod0_diag)
+        measure_hausdorff_pct(mesh, ref_bvh, lod0_diag)
     };
     let indices = mesh_tri_indices(mesh);
     let tri_count = indices.len() / 3;
     let before = analyze_vertex_cache(&indices, mesh.verts.len(), 32);
     let opt = optimize_vertex_cache(&indices, mesh.verts.len());
     let after = analyze_vertex_cache(&opt, mesh.verts.len(), 32);
+    let preserved_uvs = !mesh.faces.is_empty()
+        && mesh
+            .faces
+            .iter()
+            .all(|f| f.uvs.len() == f.verts.len() && !f.uvs.is_empty());
 
     LodSummary {
         index,
@@ -676,6 +753,7 @@ fn summarize_lod(
         vertex_count: mesh.verts.len(),
         triangle_count: tri_count,
         watertight: inv.is_valid_solid(),
+        preserved_uvs,
         volume: vol,
         volume_error_pct,
         hausdorff_pct,
@@ -685,7 +763,8 @@ fn summarize_lod(
 }
 
 /// Generate a complete watertight LOD chain (`LOD0` + each requested reduction ratio)
-/// using Hullyeah's `int8` feature-preserving QEM decimator.
+/// using Hullyeah's `int8` feature-preserving QEM decimator with UV preservation and
+/// volume-drift stop guard.
 pub fn generate_lod_chain(
     asset_name: &str,
     mesh: &PolyMesh,
@@ -699,12 +778,13 @@ pub fn generate_lod_chain(
 
     let lod0_vol = MeshInvariants::compute(mesh).volume.abs();
     let lod0_diag = mesh.aabb().size().len().max(1e-5);
+    let ref_bvh = TriBvh::from_polymesh(mesh);
     let lod0_summary = summarize_lod(
         0,
         opts.engine.format_lod_name(asset_name, 0),
         1.0,
         mesh,
-        mesh,
+        &ref_bvh,
         lod0_vol,
         lod0_diag,
     );
@@ -724,7 +804,8 @@ pub fn generate_lod_chain(
         }
         let lod_idx = idx + 1;
         let target_tris = ((lod0_tris as f64) * raw_ratio).round().max(4.0) as usize;
-        let lod_mesh = match decimate_hullyeah_qem(mesh, target_tris) {
+        let lod_mesh = match decimate_hullyeah_qem_guarded(mesh, target_tris, opts.max_vol_err_pct)
+        {
             Ok(dec) if !dec.faces.is_empty() => dec,
             _ => levels[levels.len() - 1].mesh.clone(),
         };
@@ -733,7 +814,7 @@ pub fn generate_lod_chain(
             opts.engine.format_lod_name(asset_name, lod_idx),
             raw_ratio,
             &lod_mesh,
-            mesh,
+            &ref_bvh,
             lod0_vol,
             lod0_diag,
         );

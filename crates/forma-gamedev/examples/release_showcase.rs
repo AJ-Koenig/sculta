@@ -208,6 +208,7 @@ fn main() {
         &LodOptions {
             ratios: vec![0.5, 0.25],
             engine: GameEngine::Unity,
+            max_vol_err_pct: Some(15.0),
         },
     )
     .expect("beacon lods");

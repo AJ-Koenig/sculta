@@ -1,25 +1,57 @@
 //! Procedural vertex color baker (`COLOR_0`) for stylized, retro, low-poly, and untextured props.
 //!
 //! Addresses Forma issue #65 (vertex color / `COLOR_0` support for stylized games):
-//! - **Raycast Ambient Occlusion (AO):** deterministic Fibonacci hemisphere sampling with
-//!   AABB-culled Möller-Trumbore triangle intersection (no random noise, 100% reproducible).
-//! - **Z-height vertical gradient:** grounded base darkening -> bright crown lift.
-//! - **Directional lighting / Toon cel-shading ramp:** smooth or N-step quantized sun ramp.
-//! - **Convex dihedral edge wear:** subtly brightens sharp convex rims for hand-painted / cel readability.
+//! - **Fast-SDF-AO (default, `wrong-nebula/Fast-SDF-AO` + Hullyeah `int8` calibrator):**
+//!   3D exact Felzenszwalb-Huttenlocher EDT + 13-tap rotation-invariant hemisphere SDF cone AO
+//!   with zero Monte Carlo grain — orders of magnitude faster on mid/high-poly meshes.
+//! - **BVH Raytraced AO (`AoMode::Raytrace`):** deterministic Fibonacci-hemisphere BVH occlusion.
+//! - **Z-height vertical gradient**, **directional / N-step toon cel ramp**, and **convex edge wear**.
 //!
 //! Output colors are **linear RGBA** `[r, g, b, a]` ready for glTF 2.0 `COLOR_0`.
 
+use crate::bvh::TriBvh;
+use crate::sdf_ao::{eval_fast_sdf_ao, SdfGrid};
+use crate::{GameError, Result};
 use forma_core::math::{Aabb, Vec3};
 use forma_core::PolyMesh;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::f64::consts::PI;
+use std::str::FromStr;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AoMode {
+    /// Noise-free Fast-SDF-AO (3D exact EDT + 13-tap calibrated `int8` Multi-Cone SDF-AO).
+    #[default]
+    FastSdf,
+    /// Deterministic Fibonacci-hemisphere BVH raytraced AO.
+    Raytrace,
+}
+
+impl FromStr for AoMode {
+    type Err = GameError;
+
+    fn from_str(s: &str) -> Result<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "sdf" | "fast_sdf" | "fast-sdf" => Ok(Self::FastSdf),
+            "raytrace" | "ray" | "bvh" => Ok(Self::Raytrace),
+            other => Err(GameError::InvalidOption(format!(
+                "unknown AO mode '{other}' (expected: fast_sdf, raytrace)"
+            ))),
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BakeOptions {
-    /// Number of Fibonacci hemisphere rays per face-corner for ambient occlusion (`0` disables AO).
+    /// Ambient occlusion solver (`FastSdf` default for noise-free speed, or `Raytrace` BVH).
+    pub ao_mode: AoMode,
+    /// 3D SDF grid resolution along the longest axis for `FastSdf` (`24..=64`, default `40`).
+    pub sdf_dim: usize,
+    /// Number of Fibonacci hemisphere rays per face-corner when `ao_mode == Raytrace` (`0` disables AO).
     pub ao_rays: usize,
-    /// Ray length as a fraction of the mesh bounding-box diagonal (default `0.45`).
+    /// AO radius as a fraction of the mesh bounding-box diagonal (default `0.45`).
     pub ao_radius_factor: f64,
     /// AO darkening intensity in `[0.0, 1.0]` (default `0.55`).
     pub ao_strength: f64,
@@ -42,6 +74,8 @@ pub struct BakeOptions {
 impl Default for BakeOptions {
     fn default() -> Self {
         Self {
+            ao_mode: AoMode::FastSdf,
+            sdf_dim: 40,
             ao_rays: 16,
             ao_radius_factor: 0.45,
             ao_strength: 0.55,
@@ -56,15 +90,6 @@ impl Default for BakeOptions {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
-struct RayTri {
-    v0: Vec3,
-    e1: Vec3,
-    e2: Vec3,
-    bmin: Vec3,
-    bmax: Vec3,
-}
-
 #[inline]
 pub(crate) fn srgb_to_linear_f32(c: f32) -> f32 {
     let c = c.clamp(0.0, 1.0);
@@ -73,46 +98,6 @@ pub(crate) fn srgb_to_linear_f32(c: f32) -> f32 {
     } else {
         ((c + 0.055) / 1.055).powf(2.4)
     }
-}
-
-fn ray_hits_aabb(orig: Vec3, inv_dir: Vec3, bmin: Vec3, bmax: Vec3, t_max: f64) -> bool {
-    let tx1 = (bmin.x - orig.x) * inv_dir.x;
-    let tx2 = (bmax.x - orig.x) * inv_dir.x;
-    let mut tmin = tx1.min(tx2);
-    let mut tmax = tx1.max(tx2);
-
-    let ty1 = (bmin.y - orig.y) * inv_dir.y;
-    let ty2 = (bmax.y - orig.y) * inv_dir.y;
-    tmin = tmin.max(ty1.min(ty2));
-    tmax = tmax.min(ty1.max(ty2));
-
-    let tz1 = (bmin.z - orig.z) * inv_dir.z;
-    let tz2 = (bmax.z - orig.z) * inv_dir.z;
-    tmin = tmin.max(tz1.min(tz2));
-    tmax = tmax.min(tz1.max(tz2));
-
-    tmax >= tmin.max(0.0) && tmin <= t_max
-}
-
-fn ray_hits_tri(orig: Vec3, dir: Vec3, tri: &RayTri, t_min: f64, t_max: f64) -> bool {
-    let h = dir.cross(tri.e2);
-    let a = tri.e1.dot(h);
-    if a.abs() < 1e-11 {
-        return false;
-    }
-    let f = 1.0 / a;
-    let s = orig - tri.v0;
-    let u = f * s.dot(h);
-    if !(0.0..=1.0).contains(&u) {
-        return false;
-    }
-    let q = s.cross(tri.e1);
-    let v = f * dir.dot(q);
-    if v < 0.0 || u + v > 1.0 {
-        return false;
-    }
-    let t = f * tri.e2.dot(q);
-    t > t_min && t < t_max
 }
 
 /// Generate deterministic cosine-weighted Fibonacci hemisphere directions around `+Z`.
@@ -176,10 +161,8 @@ fn compute_vertex_convexity(mesh: &PolyMesh) -> Vec<f64> {
             continue;
         }
         let dot = n0.dot(n1).clamp(-1.0, 1.0);
-        // Check convexity: vector from face 0 center to face 1 center points opposite to n0 on convex edges
         let c01 = face_centers[f1] - face_centers[f0];
-        let is_convex = c01.dot(n0) < -1e-7;
-        if is_convex {
+        if c01.dot(n0) < -1e-7 {
             let sharpness = ((1.0 - dot) * 0.5).clamp(0.0, 1.0);
             vert_sharpness[a] = vert_sharpness[a].max(sharpness);
             vert_sharpness[b] = vert_sharpness[b].max(sharpness);
@@ -190,7 +173,8 @@ fn compute_vertex_convexity(mesh: &PolyMesh) -> Vec<f64> {
 
 /// Bake linear RGBA vertex colors (`COLOR_0`) for every face corner of `mesh`.
 ///
-/// The returned `Vec<Vec<[f32; 4]>>` mirrors `mesh.faces[fi].verts[ci]`.
+/// Uses Fast-SDF-AO (`SdfGrid` + calibrated `int8` Multi-Cone SDF-AO) by default for
+/// noise-free speed, or BVH-accelerated Fibonacci-hemisphere raytracing when `AoMode::Raytrace`.
 #[must_use]
 pub fn bake_vertex_colors(mesh: &PolyMesh, opts: &BakeOptions) -> Vec<Vec<[f32; 4]>> {
     if mesh.faces.is_empty() || mesh.verts.is_empty() {
@@ -198,41 +182,36 @@ pub fn bake_vertex_colors(mesh: &PolyMesh, opts: &BakeOptions) -> Vec<Vec<[f32; 
     }
 
     let bb: Aabb = mesh.aabb();
-    let diag = bb.size().len().max(1e-4);
+    let sz = bb.size();
+    let diag = sz.len().max(1e-4);
     let ao_radius = (diag * opts.ao_radius_factor.clamp(0.05, 5.0)).max(1e-3);
     let ray_eps = diag * 1e-3;
     let z_span = (bb.max.z - bb.min.z).max(1e-6);
+    let ao_enabled = opts.ao_strength > 1e-4 && (opts.ao_mode == AoMode::FastSdf || opts.ao_rays > 0);
 
-    // Build raycast triangle list only when AO is enabled
-    let ray_tris: Vec<RayTri> = if opts.ao_rays > 0 && opts.ao_strength > 1e-4 {
-        let mut tris = Vec::new();
-        for (fi, f) in mesh.faces.iter().enumerate() {
-            for [c0, c1, c2] in mesh.triangulate_face_corners(fi) {
-                let v0 = mesh.verts[f.verts[c0]];
-                let v1 = mesh.verts[f.verts[c1]];
-                let v2 = mesh.verts[f.verts[c2]];
-                let e1 = v1 - v0;
-                let e2 = v2 - v0;
-                if e1.cross(e2).len_sq() <= 1e-18 {
-                    continue;
-                }
-                let bmin = v0.min(v1).min(v2);
-                let bmax = v0.max(v1).max(v2);
-                tris.push(RayTri {
-                    v0,
-                    e1,
-                    e2,
-                    bmin,
-                    bmax,
-                });
-            }
-        }
-        tris
+    let sdf_grid = if ao_enabled && opts.ao_mode == AoMode::FastSdf {
+        Some(SdfGrid::build(mesh, opts.sdf_dim))
+    } else {
+        None
+    };
+    let bvh = if ao_enabled && opts.ao_mode == AoMode::Raytrace {
+        Some(TriBvh::from_polymesh(mesh))
+    } else {
+        None
+    };
+
+    let bb_min_f = [bb.min.x as f32, bb.min.y as f32, bb.min.z as f32];
+    let bb_inv_sz_f = [
+        1.0 / (sz.x as f32).max(1e-5),
+        1.0 / (sz.y as f32).max(1e-5),
+        1.0 / (sz.z as f32).max(1e-5),
+    ];
+
+    let hemi = if bvh.is_some() {
+        fibonacci_hemisphere(opts.ao_rays.min(64))
     } else {
         Vec::new()
     };
-
-    let hemi = fibonacci_hemisphere(opts.ao_rays.min(64));
     let corner_normals = mesh.compute_corner_normals();
     let vert_convexity = if opts.edge_wear_strength > 1e-4 {
         compute_vertex_convexity(mesh)
@@ -286,8 +265,18 @@ pub fn bake_vertex_colors(mesh: &PolyMesh, opts: &BakeOptions) -> Vec<Vec<[f32; 
                     f_norm_u
                 };
 
-                // 1. Raycast AO (with small normal offset so rays do not self-hit the origin face)
-                let ao_factor = if !hemi.is_empty() && !ray_tris.is_empty() {
+                let ao_factor = if let Some(sdf) = &sdf_grid {
+                    let vis = eval_fast_sdf_ao(
+                        sdf,
+                        bb_min_f,
+                        bb_inv_sz_f,
+                        p,
+                        n_unit,
+                        f_norm_u,
+                        ao_radius as f32,
+                    );
+                    (1.0 - ao_s) + ao_s * vis
+                } else if let Some(tree) = &bvh {
                     let ref_up = if n_unit.z.abs() < 0.9 {
                         Vec3::Z
                     } else {
@@ -295,46 +284,16 @@ pub fn bake_vertex_colors(mesh: &PolyMesh, opts: &BakeOptions) -> Vec<Vec<[f32; 
                     };
                     let tangent = ref_up.cross(n_unit).normalized();
                     let bitangent = n_unit.cross(tangent).normalized();
-                    // Offset slightly along both corner normal and face normal
                     let ray_orig = p + (n_unit + f_norm_u).normalized() * ray_eps;
                     let mut hits = 0usize;
                     for &local_d in &hemi {
                         let dir = (tangent * local_d.x + bitangent * local_d.y + n_unit * local_d.z)
                             .normalized();
-                        let inv_dir = Vec3::new(
-                            if dir.x.abs() > 1e-12 {
-                                1.0 / dir.x
-                            } else {
-                                1e12_f64.copysign(dir.x)
-                            },
-                            if dir.y.abs() > 1e-12 {
-                                1.0 / dir.y
-                            } else {
-                                1e12_f64.copysign(dir.y)
-                            },
-                            if dir.z.abs() > 1e-12 {
-                                1.0 / dir.z
-                            } else {
-                                1e12_f64.copysign(dir.z)
-                            },
-                        );
-                        if !ray_hits_aabb(ray_orig, inv_dir, bb.min, bb.max, ao_radius) {
-                            continue;
-                        }
-                        let mut occluded = false;
-                        for tri in &ray_tris {
-                            if ray_hits_aabb(ray_orig, inv_dir, tri.bmin, tri.bmax, ao_radius)
-                                && ray_hits_tri(ray_orig, dir, tri, ray_eps * 0.25, ao_radius)
-                            {
-                                occluded = true;
-                                break;
-                            }
-                        }
-                        if occluded {
+                        if tree.any_hit(ray_orig, dir, ray_eps * 0.25, ao_radius) {
                             hits += 1;
                         }
                     }
-                    let occ = hits as f64 / hemi.len() as f64;
+                    let occ = hits as f64 / hemi.len().max(1) as f64;
                     1.0 - ao_s * occ
                 } else {
                     1.0

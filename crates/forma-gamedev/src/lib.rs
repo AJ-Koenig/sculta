@@ -2,29 +2,46 @@
 //!
 //! Zero impact on core `forma` binary size, `forma.wasm`, or `forma-mcp` token budget.
 
+pub mod bake;
+pub mod bvh;
 pub mod collider;
 pub mod engine;
+pub mod hull_policy;
 pub mod lod;
 pub mod mcp;
 pub mod pack_glb;
 pub mod qa;
 pub mod qem_policy;
+pub mod sdf_ao;
+pub mod sidecar;
 pub mod uv_policy;
 pub mod uvs;
 pub mod vcache;
 pub mod vcolor;
 
+pub use bake::{bake_pbr_maps, encode_rgb_png, BakedMapsSummary, BakedPbrMaps};
+pub use bvh::TriBvh;
 pub use collider::{
-    convex_hull_3d, generate_colliders, ColliderKind, ColliderReport, ColliderSummary,
-    GeneratedCollider,
+    convex_hull_3d, convex_hull_3d_capped, generate_colliders, generate_colliders_capped,
+    ColliderKind, ColliderReport, ColliderSummary, GeneratedCollider, DEFAULT_MAX_HULL_VERTS,
 };
 pub use engine::{ColliderNamingKind, EnginePreset, GameEngine, PivotMode, SocketSpec};
-pub use lod::{decimate_hullyeah_qem, generate_lod_chain, LodLevel, LodOptions, LodSummary};
+pub use lod::{
+    decimate_hullyeah_qem, decimate_hullyeah_qem_guarded, generate_lod_chain, LodLevel, LodOptions,
+    LodSummary,
+};
 pub use pack_glb::{
     compile_game_mesh, compile_game_scene, merge_parts_non_boolean, CompileOptions, CompileReport,
     CompiledGameAsset,
 };
-pub use qa::{audit_game_mesh, audit_game_scene, GameQaReport, QaCheck, QaOptions, QaStats, QaStatus};
+pub use qa::{
+    audit_game_mesh, audit_game_scene, GameQaReport, QaCheck, QaOptions, QaStats, QaStatus,
+};
+pub use sdf_ao::{eval_fast_sdf_ao, SdfGrid};
+pub use sidecar::{
+    batch_compile_paths, build_asset_manifest, generate_godot_tscn, AssetManifest, BatchItemResult,
+    BatchOptions, BatchReport, ManifestSocket,
+};
 pub use uvs::{
     apply_box_uv0, compute_triangle_tangents, generate_lightmap_uv1, measure_texel_density,
     project_box_uv0, unwrap_hullyeah_atlas, LightmapUv1Report, TexelDensityReport, Uv0Mode,
@@ -32,7 +49,7 @@ pub use uvs::{
 pub use vcache::{
     analyze_vertex_cache, build_vertex_fetch_remap, optimize_vertex_cache, VertexCacheStats,
 };
-pub use vcolor::{bake_vertex_colors, BakeOptions};
+pub use vcolor::{bake_vertex_colors, AoMode, BakeOptions};
 
 use forma_core::import::import_mesh_bytes;
 use forma_core::{PolyMesh, Scene};
