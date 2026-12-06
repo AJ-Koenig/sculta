@@ -179,11 +179,11 @@ pub fn bake_pbr_maps(
 
     let pixel_count = res * res;
     let mut normal_rgb = vec![128_u8; pixel_count * 3];
-    for p in normal_rgb.chunks_exact_mut(3) {
+    for p in normal_rgb.as_chunks_mut::<3>().0 {
         p[2] = 255; // Flat tangent normal (0, 0, +1) background
     }
     let mut orm_rgb = vec![255_u8; pixel_count * 3];
-    for p in orm_rgb.chunks_exact_mut(3) {
+    for p in orm_rgb.as_chunks_mut::<3>().0 {
         p[0] = 255; // AO = 1.0
         p[1] = 140; // Default roughness ~0.55
         p[2] = 0; // Default metallic 0.0
@@ -402,12 +402,12 @@ fn dilate_rgb_maps(
                         }
                     }
                 }
-                if cnt > 0 {
+                if let Some(nz_cnt) = std::num::NonZeroU32::new(cnt) {
                     let o3 = idx * 3;
                     for k in 0..3 {
-                        next_norm[o3 + k] = (sn[k] / cnt) as u8;
-                        next_orm[o3 + k] = (so[k] / cnt) as u8;
-                        next_alb[o3 + k] = (sa[k] / cnt) as u8;
+                        next_norm[o3 + k] = (sn[k] / nz_cnt.get()) as u8;
+                        next_orm[o3 + k] = (so[k] / nz_cnt.get()) as u8;
+                        next_alb[o3 + k] = (sa[k] / nz_cnt.get()) as u8;
                     }
                     next_filled[idx] = true;
                     changed = true;

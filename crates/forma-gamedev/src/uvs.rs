@@ -1296,7 +1296,7 @@ pub fn compute_triangle_tangents(
     let mut tan1 = vec![[0.0_f64; 3]; n];
     let mut tan2 = vec![[0.0_f64; 3]; n];
 
-    for tri in indices.chunks_exact(3) {
+    for tri in indices.as_chunks::<3>().0 {
         let i0 = tri[0] as usize;
         let i1 = tri[1] as usize;
         let i2 = tri[2] as usize;
