@@ -1,5 +1,7 @@
 # `forma-gamedev` — Opt-In Pure-Rust Game-Asset Compiler for Forma
 
+![forma-gamedev v0.1 release visual](assets/forma_gamedev_release.png)
+
 `forma-gamedev` is an opt-in companion crate, CLI, and stdio MCP server that turns parametric Forma scripts (`.forma`) or meshes (`.glb`/`.obj`/`.stl`/`.3mf`) into engine-ready binary `.glb` assets for **Godot 4**, **Unity**, **Unreal Engine 5**, **Three.js**, and **Bevy**.
 
 It is excluded from `workspace.default-members` and adds **zero bytes** to core `forma` / `forma.wasm` and **zero tokens** to core `forma-mcp`.
