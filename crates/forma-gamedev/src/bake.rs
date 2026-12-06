@@ -56,6 +56,7 @@ struct LowBakeTri {
     t: Vec3,
     b: Vec3,
     uv: [[f64; 2]; 3],
+    mat_id: u16,
     min_x: usize,
     max_x: usize,
     min_y: usize,
@@ -167,6 +168,7 @@ pub fn bake_pbr_maps(
                 t: t_ax,
                 b: b_ax,
                 uv: [u0, u1, u2],
+                mat_id: f.mat_id,
                 min_x,
                 max_x,
                 min_y,
@@ -263,18 +265,25 @@ pub fn bake_pbr_maps(
 
                             let p_low = tri.p[0] * bw0 + tri.p[1] * bw1 + tri.p[2] * bw2;
                             let n_low = (tri.n[0] * bw0 + tri.n[1] * bw1 + tri.n[2] * bw2).normalized();
+                            // Tiny outward cage offset avoids z-fighting against opposite-facing
+                            // coplanar caps where separate non-boolean subparts meet flush.
+                            let query_p = p_low + n_low * (diag * 1e-5).max(1e-5);
 
-                            let (p_hi, n_hi, mat_id) = match bvh_ref.closest_point(p_low) {
+                            let (p_hi, n_hi, mat_id) = match bvh_ref.closest_point(query_p) {
                                 Some((cp, tid, bary, _)) => {
                                     if let Some(hm) = high_meta_ref.get(tid) {
                                         let nh = (hm.n0 * bary[0] + hm.n1 * bary[1] + hm.n2 * bary[2])
                                             .normalized();
-                                        (cp, nh, hm.mat_id)
+                                        if nh.dot(n_low) > 0.1 {
+                                            (cp, nh, hm.mat_id)
+                                        } else {
+                                            (p_low, n_low, tri.mat_id)
+                                        }
                                     } else {
-                                        (cp, n_low, 0)
+                                        (p_low, n_low, tri.mat_id)
                                     }
                                 }
-                                None => (p_low, n_low, 0),
+                                None => (p_low, n_low, tri.mat_id),
                             };
 
                             // Tangent-space normal

@@ -7,9 +7,9 @@
 use forma_core::render::render_view_png;
 use forma_core::{Material, PolyMesh, Scene};
 use forma_gamedev::{
-    bake_vertex_colors, compile_game_scene, generate_colliders, generate_lightmap_uv1,
-    generate_lod_chain, merge_parts_non_boolean, BakeOptions, ColliderKind, CompileOptions,
-    GameEngine, LodOptions, SocketSpec,
+    bake_pbr_maps, bake_vertex_colors, compile_game_scene, generate_colliders,
+    generate_lightmap_uv1, generate_lod_chain, merge_parts_non_boolean, AoMode, BakeOptions,
+    ColliderKind, CompileOptions, GameEngine, LodOptions, SocketSpec, Uv0Mode,
 };
 use forma_lang::{eval_script, Dialect};
 use serde_json::json;
@@ -96,12 +96,37 @@ fn main() {
         antenna = cyl(0.03, 0.65, 12) | move(-0.42, 0.48, 1.52) | mat("brass", color=(0.88, 0.66, 0.24), metallic=0.92, roughness=0.22)
     "#;
     let (turret_scene, turret_merged) = eval_merged(turret_script);
-    render_view_png(&turret_merged, &out_dir.join("hero_turret.png"), 900, "iso")
+    render_view_png(&turret_merged, &out_dir.join("hero_turret.png"), 1400, "iso")
         .expect("render hero turret");
 
-    // Compile the turret for Godot and write real .glb
+    // Bake genuine 512x512 High-to-Low Albedo + Packed ORM + Tangent-Space Normal PNGs
+    // transferring smooth LOD0 details onto LOD1 (50% tris)
+    let turret_lods = generate_lod_chain(
+        "mech_turret",
+        &turret_merged,
+        &LodOptions {
+            ratios: vec![0.5],
+            engine: GameEngine::Godot,
+            max_vol_err_pct: Some(15.0),
+        },
+    )
+    .expect("turret lods for bake");
+    let turret_low = turret_lods
+        .get(1)
+        .map_or(&turret_merged, |lvl| &lvl.mesh);
+    let (turret_atlas_uv, _turret_atlas_rep) = generate_lightmap_uv1(turret_low, 512, 4.0);
+    let turret_maps =
+        bake_pbr_maps(turret_low, &turret_atlas_uv, &turret_merged, 512).expect("bake turret maps");
+    std::fs::write(out_dir.join("turret_albedo.png"), &turret_maps.albedo_png)
+        .expect("write turret albedo");
+    std::fs::write(out_dir.join("turret_orm.png"), &turret_maps.orm_png).expect("write turret orm");
+    std::fs::write(out_dir.join("turret_normal.png"), &turret_maps.normal_png)
+        .expect("write turret normal");
+
+    // Compile the turret for Godot (quantized + 1-draw baked stats) and write real .glb
     let mut turret_opts = CompileOptions::for_engine(GameEngine::Godot, "mech_turret");
     turret_opts.lod_ratios = vec![0.5, 0.25];
+    turret_opts.quantize = true;
     turret_opts.bake_vcolor = Some(BakeOptions::default());
     turret_opts.sockets.push(SocketSpec {
         name: "Muzzle_L".into(),
@@ -116,13 +141,19 @@ fn main() {
     std::fs::write(out_dir.join("mech_turret_godot.glb"), &compiled_turret.glb)
         .expect("write turret glb");
 
+    let mut turret_baked_opts = turret_opts.clone();
+    turret_baked_opts.uv0_mode = Uv0Mode::Atlas;
+    turret_baked_opts.bake_maps_res = Some(256);
+    let compiled_turret_baked =
+        compile_game_scene(&turret_scene, &turret_baked_opts).expect("compile 1-draw turret");
+
     // 2. Concave Fortified Gatehouse Archway + Color-coded CoACD Convex Colliders
     let arch_script = r#"
-        arch = box(3.2, 0.85, 3.0) | cut(box(1.85, 1.4, 2.25) | move(0, 0, -0.4)) | move(0, 0, 1.5) | mat("stone", color=(0.56, 0.58, 0.62), metallic=0.10, roughness=0.78)
-        lintel = box(3.5, 1.05, 0.34) | bevel("all", 0.05) | move(0, 0, 3.16) | mat("trim", color=(0.32, 0.48, 0.68), metallic=0.45, roughness=0.42)
+        arch = box(3.2, 0.85, 3.0) | cut(box(1.85, 1.4, 2.25) | move(0, 0, -0.4)) | move(0, 0, 1.5) | mat("stone", color=(0.58, 0.62, 0.68), metallic=0.10, roughness=0.78)
+        lintel = box(3.5, 1.05, 0.34) | bevel("all", 0.05) | move(0, 0, 3.16) | mat("trim", color=(0.28, 0.52, 0.78), metallic=0.45, roughness=0.42)
     "#;
     let (_arch_scene, arch_merged) = eval_merged(arch_script);
-    render_view_png(&arch_merged, &out_dir.join("arch_visual.png"), 720, "iso")
+    render_view_png(&arch_merged, &out_dir.join("arch_visual.png"), 1000, "iso")
         .expect("render arch visual");
 
     let (arch_cols, arch_col_rep) = generate_colliders(
@@ -164,35 +195,50 @@ fn main() {
     render_view_png(
         &combined_hulls,
         &out_dir.join("arch_coacd_hulls.png"),
-        720,
+        1000,
         "iso",
     )
     .expect("render arch coacd hulls");
 
-    // 3. Raycast AO + Toon Baked Vertex Color Preview on recessed sci-fi crate
+    // 3. Fast-SDF-AO + Stylized Toon Baked Vertex Color Preview (Raw vs Baked on recessed sci-fi crate)
     let ao_script = r#"
         crate = box(2.0, 2.0, 1.6)
           | cut(box(1.3, 1.3, 0.7) | move(0, 0, 0.65))
           | cut(box(1.2, 2.4, 0.65) | move(0, 0, 0.05))
+          | cut(box(2.4, 1.2, 0.65) | move(0, 0, 0.05))
           | bevel("all", 0.04)
           | move(0, 0, 0.8)
     "#;
-    let (_ao_scene, ao_mesh) = eval_merged(ao_script);
+    let (_ao_scene, mut ao_mesh) = eval_merged(ao_script);
+    // Render raw neutral base mesh before Fast-SDF-AO + Toon baking
+    ao_mesh.materials = vec![Material {
+        name: "raw_clay".into(),
+        color: [0.76, 0.80, 0.86, 1.0],
+        metallic: 0.05,
+        roughness: 0.85,
+        ..Material::default()
+    }];
+    for f in &mut ao_mesh.faces {
+        f.mat_id = 0;
+    }
+    render_view_png(&ao_mesh, &out_dir.join("ao_raw_crate.png"), 1000, "iso")
+        .expect("render raw crate");
+
     let ao_colored = mesh_with_baked_face_colors(
         &ao_mesh,
         &BakeOptions {
-            ao_rays: 32,
-            ao_strength: 0.82,
-            gradient_strength: 0.35,
-            bottom_tint_srgb: [0.62, 0.68, 0.82],
-            top_tint_srgb: [0.98, 0.99, 1.0],
-            light_strength: 0.35,
+            ao_mode: AoMode::FastSdf,
+            ao_strength: 0.90,
+            gradient_strength: 0.42,
+            bottom_tint_srgb: [0.22, 0.34, 0.56],
+            top_tint_srgb: [0.96, 0.82, 0.52],
+            light_strength: 0.42,
             toon_steps: Some(4),
-            edge_wear_strength: 0.20,
+            edge_wear_strength: 0.25,
             ..BakeOptions::default()
         },
     );
-    render_view_png(&ao_colored, &out_dir.join("ao_toon_crate.png"), 720, "iso")
+    render_view_png(&ao_colored, &out_dir.join("ao_toon_crate.png"), 1000, "iso")
         .expect("render ao crate");
 
     // 4. Watertight LOD0 -> LOD1 -> LOD2 progression on Sci-Fi Orbital Beacon
@@ -214,13 +260,14 @@ fn main() {
     .expect("beacon lods");
     for lvl in &lods {
         let fname = format!("beacon_lod{}.png", lvl.summary.index);
-        render_view_png(&lvl.mesh, &out_dir.join(fname), 560, "iso").expect("render beacon lod");
+        render_view_png(&lvl.mesh, &out_dir.join(fname), 800, "iso").expect("render beacon lod");
     }
 
     // 5. Real Lightmap UV1 atlas polygons from the recessed crate (clean readable chart layout!)
     let (uv1_faces, uv1_rep) = generate_lightmap_uv1(&ao_mesh, 512, 4.0);
     let summary = json!({
         "turret": compiled_turret.report,
+        "turret_baked": compiled_turret_baked.report,
         "arch_collider": arch_col_rep,
         "beacon_lods": lods.iter().map(|l| &l.summary).collect::<Vec<_>>(),
         "uv1_report": uv1_rep,
