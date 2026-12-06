@@ -9,9 +9,10 @@
 use forma_gamedev::{
     audit_game_mesh, audit_game_scene, batch_compile_paths, build_asset_manifest,
     compile_game_mesh, compile_game_scene, generate_colliders_capped, generate_godot_tscn,
-    generate_lod_chain, load_game_path_or_inline, mcp, AoMode, BakeOptions, BatchOptions,
-    ColliderKind, CompileOptions, GameEngine, LoadedGameInput, LodOptions, PivotMode, QaOptions,
-    QaStatus, SocketSpec, Uv0Mode, DEFAULT_MAX_HULL_VERTS,
+    generate_lod_chain, load_game_path_or_inline, mcp, parse_variant_spec, split_kit_scene, AoMode,
+    BakeOptions, BatchOptions, ColliderKind, CompileOptions, GameEngine, LoadedGameInput,
+    LodOptions, MaterialVariant, PivotMode, QaOptions, QaStatus, SocketSpec, SplitKitOptions,
+    TrimSheetLayout, Uv0Mode, DEFAULT_FWN_POWER, DEFAULT_MAX_HULL_VERTS,
 };
 use serde_json::json;
 use std::path::{Path, PathBuf};
@@ -30,7 +31,12 @@ fn print_help() {
          \x20   --engine godot|unity|unreal|threejs|bevy   Target engine preset (default: godot)\n\
          \x20   --name <asset_name>                        Root name for LODs/colliders\n\
          \x20   --pivot keep|bottom_center|center|bottom_corner\n\
-         \x20   --uv0-mode box|atlas                       UV0 strategy: world-scale box or Hullyeah ARAP+MaxRects atlas\n\
+         \x20   --uv0-mode box|atlas|palette|trim_sheet    UV0 strategy (world box, Hullyeah atlas, 1-draw palette, or trim sheet)\n\
+         \x20   --palette-uv                               Shortcut for --uv0-mode palette (64x64 Albedo+ORM swatch -> 1 draw call)\n\
+         \x20   --trim-sheet <ultimate|layout.json>        Snap faces by CAD tags (bevel/top/side) onto horizontal trim strips\n\
+         \x20   --weighted-normals                         Exact pre-triangulation Face-Weighted Normals on CAD n-gons\n\
+         \x20   --weighted-normal-power <p>                FWN area exponent (default: 2.0)\n\
+         \x20   --variant <Name=mat:r,g,b[:m[:r]];...>     Add KHR_materials_variants finish/theme (repeatable)\n\
          \x20   --box-uv <meters>                          World-scale UV0 meters per tile (default: 1.0)\n\
          \x20   --uv1 / --no-uv1                           Generate lightmap TEXCOORD_1\n\
          \x20   --uv1-res <px>                             Lightmap resolution for gutter padding (default: 512)\n\
@@ -51,6 +57,8 @@ fn print_help() {
          \x20   --tscn <file.tscn>                         Emit Godot 4 .tscn sidecar (StaticBody3D + Marker3D)\n\
          \x20   --manifest <file.json>                     Emit cross-engine Asset Manifest JSON sidecar\n\
          \x20   --json                                     Emit machine-readable JSON report\n\
+         \x20 forma-gamedev split <kit.forma> --out-dir <dir> [--engine ...] [--weighted-normals]\n\
+         \x20                       [--palette-uv] [--trim-sheet ...] [--quantize] [--tscn] [--manifest] [--jobs N] [--json]\n\
          \x20 forma-gamedev batch <inputs...> --out-dir <dir> [--jobs N] [--engine ...] [--quantize]\n\
          \x20                       [--bake-maps N] [--tscn] [--manifest] [--qa] [--json]\n\
          \x20 forma-gamedev lods <input> [--engine ...] [--ratios 0.5,0.25] [--out <file.glb>] [--json]\n\
@@ -246,6 +254,10 @@ fn run_compile(args: &[String]) -> ExitCode {
     let mut bake_maps_res: Option<u32> = None;
     let mut quantize = false;
     let mut unlit = false;
+    let mut weighted_normals = false;
+    let mut weighted_normal_power = DEFAULT_FWN_POWER;
+    let mut trim_sheet: Option<TrimSheetLayout> = None;
+    let mut variants: Vec<MaterialVariant> = Vec::new();
     let mut no_vcache = false;
     let mut lods: Vec<f64> = Vec::new();
     let mut collider_override: Option<Option<ColliderKind>> = None;
@@ -295,6 +307,48 @@ fn run_compile(args: &[String]) -> ExitCode {
                 .and_then(|s| Uv0Mode::from_str(s).map_err(|e| e.to_string()))
             {
                 Ok(m) => uv0_mode = m,
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--palette-uv" => uv0_mode = Uv0Mode::Palette,
+            "--trim-sheet" => match next_arg(args, &mut i, "--trim-sheet") {
+                Ok(spec) => match load_trim_sheet_arg(spec) {
+                    Ok(layout) => {
+                        uv0_mode = Uv0Mode::TrimSheet;
+                        trim_sheet = Some(layout);
+                    }
+                    Err(msg) => {
+                        eprintln!("error: {msg}");
+                        return ExitCode::from(2);
+                    }
+                },
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--weighted-normals" => weighted_normals = true,
+            "--weighted-normal-power" => {
+                match next_arg(args, &mut i, "--weighted-normal-power").and_then(|s| {
+                    s.parse::<f64>()
+                        .map_err(|_| format!("invalid --weighted-normal-power '{s}'"))
+                }) {
+                    Ok(v) => {
+                        weighted_normals = true;
+                        weighted_normal_power = v;
+                    }
+                    Err(msg) => {
+                        eprintln!("error: {msg}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
+            "--variant" => match next_arg(args, &mut i, "--variant")
+                .and_then(|s| parse_variant_spec(s).map_err(|e| e.to_string()))
+            {
+                Ok(v) => variants.push(v),
                 Err(msg) => {
                     eprintln!("error: {msg}");
                     return ExitCode::from(2);
@@ -484,6 +538,10 @@ fn run_compile(args: &[String]) -> ExitCode {
     opts.bake_maps_res = bake_maps_res;
     opts.quantize = quantize;
     opts.unlit = unlit;
+    opts.weighted_normals = weighted_normals;
+    opts.weighted_normal_power = weighted_normal_power;
+    opts.trim_sheet = trim_sheet;
+    opts.variants = variants;
     opts.optimize_vcache = !no_vcache;
     opts.lod_ratios = lods;
     if let Some(co) = collider_override {
@@ -978,9 +1036,217 @@ fn main() -> ExitCode {
         "lods" => run_lods(&args[1..]),
         "collider" => run_collider(&args[1..]),
         "batch" => run_batch(&args[1..]),
+        "split" => run_split(&args[1..]),
         other => {
             eprintln!("error: unknown subcommand '{other}' (run `forma-gamedev --help`)");
             ExitCode::from(2)
         }
+    }
+}
+
+fn load_trim_sheet_arg(spec: &str) -> Result<TrimSheetLayout, String> {
+    if spec.eq_ignore_ascii_case("ultimate") || spec.eq_ignore_ascii_case("default") {
+        return Ok(TrimSheetLayout::ultimate_preset());
+    }
+    let raw = if spec.trim_start().starts_with('{') {
+        spec.to_string()
+    } else {
+        std::fs::read_to_string(spec)
+            .map_err(|e| format!("failed to read trim sheet '{spec}': {e}"))?
+    };
+    TrimSheetLayout::from_json_str(&raw).map_err(|e| e.to_string())
+}
+
+fn run_split(args: &[String]) -> ExitCode {
+    if args.is_empty() {
+        eprintln!("error: `split` requires <kit.forma>");
+        return ExitCode::from(2);
+    }
+    let input = &args[0];
+    let mut out_dir: Option<PathBuf> = None;
+    let mut engine = GameEngine::Godot;
+    let mut pivot: Option<PivotMode> = None;
+    let mut uv0_mode = Uv0Mode::Box;
+    let mut trim_sheet: Option<TrimSheetLayout> = None;
+    let mut weighted_normals = false;
+    let mut quantize = false;
+    let mut lods: Vec<f64> = Vec::new();
+    let mut collider_override: Option<Option<ColliderKind>> = None;
+    let mut variants: Vec<MaterialVariant> = Vec::new();
+    let mut jobs: usize = 0;
+    let mut emit_tscn = false;
+    let mut emit_manifest = false;
+    let mut json_mode = false;
+
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out-dir" | "-o" => match next_arg(args, &mut i, "--out-dir") {
+                Ok(v) => out_dir = Some(PathBuf::from(v)),
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--engine" => match next_arg(args, &mut i, "--engine")
+                .and_then(|s| GameEngine::from_str(s).map_err(|e| e.to_string()))
+            {
+                Ok(e) => engine = e,
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--pivot" => match next_arg(args, &mut i, "--pivot")
+                .and_then(|s| PivotMode::from_str(s).map_err(|e| e.to_string()))
+            {
+                Ok(p) => pivot = Some(p),
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--uv0-mode" => match next_arg(args, &mut i, "--uv0-mode")
+                .and_then(|s| Uv0Mode::from_str(s).map_err(|e| e.to_string()))
+            {
+                Ok(m) => uv0_mode = m,
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--palette-uv" => uv0_mode = Uv0Mode::Palette,
+            "--trim-sheet" => match next_arg(args, &mut i, "--trim-sheet")
+                .and_then(load_trim_sheet_arg)
+            {
+                Ok(l) => {
+                    uv0_mode = Uv0Mode::TrimSheet;
+                    trim_sheet = Some(l);
+                }
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--weighted-normals" => weighted_normals = true,
+            "--quantize" => quantize = true,
+            "--lods" => match next_arg(args, &mut i, "--lods").and_then(parse_ratios_csv) {
+                Ok(v) => lods = v,
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--collider" => match next_arg(args, &mut i, "--collider") {
+                Ok(s) if s.eq_ignore_ascii_case("none") => collider_override = Some(None),
+                Ok(s) => match ColliderKind::from_str(s) {
+                    Ok(k) => collider_override = Some(Some(k)),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::from(2);
+                    }
+                },
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--variant" => match next_arg(args, &mut i, "--variant")
+                .and_then(|s| parse_variant_spec(s).map_err(|e| e.to_string()))
+            {
+                Ok(v) => variants.push(v),
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--jobs" | "-j" => match next_arg(args, &mut i, "--jobs")
+                .and_then(|s| s.parse::<usize>().map_err(|_| format!("invalid --jobs '{s}'")))
+            {
+                Ok(v) => jobs = v,
+                Err(msg) => {
+                    eprintln!("error: {msg}");
+                    return ExitCode::from(2);
+                }
+            },
+            "--tscn" => emit_tscn = true,
+            "--manifest" => emit_manifest = true,
+            "--json" => json_mode = true,
+            other => {
+                eprintln!("error: unknown option '{other}' for `split`");
+                return ExitCode::from(2);
+            }
+        }
+        i += 1;
+    }
+
+    let Some(out_dir) = out_dir else {
+        eprintln!("error: `split` requires --out-dir <dir>");
+        return ExitCode::from(2);
+    };
+
+    let (loaded, _) = match load_game_path_or_inline(input) {
+        Ok(x) => x,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+    let LoadedGameInput::Scene(scene) = loaded else {
+        eprintln!("error: `split` requires a multi-part .forma scene script");
+        return ExitCode::from(1);
+    };
+
+    let mut tpl = CompileOptions::for_engine(engine, "part");
+    if let Some(p) = pivot {
+        tpl.pivot = p;
+    }
+    tpl.uv0_mode = uv0_mode;
+    tpl.trim_sheet = trim_sheet;
+    tpl.weighted_normals = weighted_normals;
+    tpl.quantize = quantize;
+    tpl.lod_ratios = lods;
+    if let Some(co) = collider_override {
+        tpl.collider = co;
+    }
+    tpl.variants = variants;
+
+    let report = match split_kit_scene(
+        &scene,
+        &out_dir,
+        &SplitKitOptions {
+            compile_template: tpl,
+            jobs,
+            emit_tscn,
+            emit_manifest,
+        },
+    ) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::from(1);
+        }
+    };
+
+    if json_mode {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&report).unwrap_or_default()
+        );
+    } else {
+        println!(
+            "SPLIT {}/{} parts -> {} (jobs={}, {:.1} ms, manifest={})",
+            report.succeeded,
+            report.total_parts,
+            out_dir.display(),
+            report.jobs,
+            report.elapsed_ms,
+            report.kit_manifest
+        );
+    }
+    if report.failed > 0 {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     }
 }

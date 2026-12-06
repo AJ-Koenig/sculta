@@ -8,12 +8,15 @@ pub mod collider;
 pub mod engine;
 pub mod hull_policy;
 pub mod lod;
+pub mod materials;
 pub mod mcp;
+pub mod normals;
 pub mod pack_glb;
 pub mod qa;
 pub mod qem_policy;
 pub mod sdf_ao;
 pub mod sidecar;
+pub mod trim;
 pub mod uv_policy;
 pub mod uvs;
 pub mod vcache;
@@ -30,6 +33,11 @@ pub use lod::{
     decimate_hullyeah_qem, decimate_hullyeah_qem_guarded, generate_lod_chain, LodLevel, LodOptions,
     LodSummary,
 };
+pub use materials::{
+    build_palette_uv_atlas, parse_variant_spec, MaterialOverride, MaterialVariant, PaletteAtlas,
+    PaletteAtlasSummary,
+};
+pub use normals::{compute_face_weighted_normals, DEFAULT_FWN_POWER, DEFAULT_FWN_SMOOTH_DEG};
 pub use pack_glb::{
     compile_game_mesh, compile_game_scene, merge_parts_non_boolean, CompileOptions, CompileReport,
     CompiledGameAsset,
@@ -39,9 +47,11 @@ pub use qa::{
 };
 pub use sdf_ao::{eval_fast_sdf_ao, SdfGrid};
 pub use sidecar::{
-    batch_compile_paths, build_asset_manifest, generate_godot_tscn, AssetManifest, BatchItemResult,
-    BatchOptions, BatchReport, ManifestSocket,
+    batch_compile_paths, build_asset_manifest, generate_godot_tscn, split_kit_scene, AssetManifest,
+    BatchItemResult, BatchOptions, BatchReport, ManifestSocket, SplitKitOptions, SplitKitReport,
+    SplitPartResult,
 };
+pub use trim::{project_trim_sheet_uv0, TrimSheetLayout, TrimSheetReport, TrimStrip};
 pub use uvs::{
     apply_box_uv0, compute_triangle_tangents, generate_lightmap_uv1, measure_texel_density,
     project_box_uv0, unwrap_hullyeah_atlas, LightmapUv1Report, TexelDensityReport, Uv0Mode,

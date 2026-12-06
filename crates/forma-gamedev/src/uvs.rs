@@ -36,6 +36,10 @@ pub enum Uv0Mode {
     Box,
     /// Hullyeah adaptive non-overlapping `[0,1]^2` ARAP + OBB + MaxRects atlas (ideal for baked PBR/ORM).
     Atlas,
+    /// 1-draw-call `64×64` color-palette swatch atlas (Synty / KayKit / LowPolyCrate stylized workflow).
+    Palette,
+    /// CAD face-tag horizontal trim-sheet UV snapper (Insomniac "Ultimate Trim" hard-surface workflow).
+    TrimSheet,
 }
 
 impl FromStr for Uv0Mode {
@@ -45,8 +49,10 @@ impl FromStr for Uv0Mode {
         match s.trim().to_ascii_lowercase().as_str() {
             "box" | "world" | "triplanar" => Ok(Self::Box),
             "atlas" | "hullyeah" | "unwrap" | "packed" => Ok(Self::Atlas),
+            "palette" | "swatch" | "color_palette" => Ok(Self::Palette),
+            "trim" | "trimsheet" | "trim_sheet" | "ultimate_trim" => Ok(Self::TrimSheet),
             other => Err(GameError::InvalidOption(format!(
-                "unknown uv0 mode '{other}' (expected: box, atlas)"
+                "unknown uv0 mode '{other}' (expected: box, atlas, palette, trim_sheet)"
             ))),
         }
     }

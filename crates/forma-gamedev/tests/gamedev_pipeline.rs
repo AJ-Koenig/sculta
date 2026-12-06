@@ -774,3 +774,246 @@ fn upgrade_1_to_6_fast_sdf_ao_uv_lods_quantize_hull32_pbr_bake_and_batch_tscn() 
     assert!(out_dir.join("crate.manifest.json").exists());
     let _ = std::fs::remove_dir_all(&batch_dir);
 }
+
+#[test]
+fn cad_native_fwn_palette_variants_trim_sheet_and_split_kit() {
+    use forma_gamedev::{
+        compute_face_weighted_normals, parse_variant_spec, project_trim_sheet_uv0,
+        split_kit_scene, SplitKitOptions, TrimSheetLayout,
+    };
+
+    // 1. Face-Weighted Normals on beveled CAD box: large top panel stays >0.99 planar next to bevel!
+    let mut fwn_scene = Scene::new();
+    eval_script(
+        &mut fwn_scene,
+        Dialect::Pipe,
+        r#"
+        panel = box(2.0, 2.0, 0.5)
+          | bevel("all", 0.05)
+          | move(0, 0, 0.25)
+          | mat("armor_blue", color=(0.24, 0.42, 0.64), metallic=0.6, roughness=0.35)
+        "#,
+    )
+    .expect("eval beveled panel");
+    let panel = fwn_scene.get_part("panel").expect("panel");
+    let fwn = compute_face_weighted_normals(panel, 2.0, 65.0);
+    assert_eq!(fwn.len(), panel.faces.len());
+    // Find the largest +Z top face and verify all its corner normals stay closely aligned to +Z
+    let mut top_fi = None;
+    let mut best_z_verts = 0usize;
+    for (fi, f) in panel.faces.iter().enumerate() {
+        let n = panel.face_normal(fi);
+        if n.z > 0.99 && f.verts.len() >= best_z_verts {
+            best_z_verts = f.verts.len();
+            top_fi = Some(fi);
+        }
+    }
+    let top_fi = top_fi.expect("top planar face");
+    for n in &fwn[top_fi] {
+        assert!(
+            (n.len() - 1.0).abs() < 1e-5,
+            "FWN normal must be unit length, got {}",
+            n.len()
+        );
+        assert!(
+            n.z > 0.985,
+            "large top panel FWN normal should stay >0.985 planar along +Z, got {:.4}",
+            n.z
+        );
+    }
+
+    // 2. 1-Draw-Call Color-Palette Atlas + KHR_materials_variants + FWN in one quantized .glb!
+    let mut multi_scene = Scene::new();
+    eval_script(
+        &mut multi_scene,
+        Dialect::Pipe,
+        r#"
+        hull = box(1.2, 1.2, 0.6) | bevel("all", 0.05) | move(0, 0, 0.3) | mat("armor_blue", color=(0.20, 0.42, 0.68), metallic=0.65, roughness=0.35)
+        ring = cyl(0.5, 0.2, 20) | move(0, 0, 0.7) | mat("brass", color=(0.88, 0.66, 0.24), metallic=0.92, roughness=0.22)
+        visor = box(0.6, 0.12, 0.16) | move(0, -0.58, 0.36) | mat("visor", color=(0.10, 0.90, 0.96), roughness=0.12)
+        "#,
+    )
+    .expect("eval multi-mat scene");
+
+    let desert = parse_variant_spec("Desert=armor_blue:0.78,0.64,0.42:0.15:0.75;brass:0.46,0.36,0.22")
+        .expect("parse Desert variant");
+    let arctic = parse_variant_spec("Arctic=armor_blue:0.86,0.90,0.95:0.20:0.45")
+        .expect("parse Arctic variant");
+
+    let mut pal_opts = CompileOptions::for_engine(GameEngine::Godot, "turret_palette");
+    pal_opts.uv0_mode = Uv0Mode::Palette;
+    pal_opts.weighted_normals = true;
+    pal_opts.quantize = true;
+    pal_opts.variants = vec![desert.clone(), arctic];
+    pal_opts.collider = Some(ColliderKind::Box);
+
+    let pal_compiled = compile_game_scene(&multi_scene, &pal_opts).expect("compile palette + variants");
+    assert_eq!(pal_compiled.report.draw_calls_lod0, 1, "palette mode must collapse to 1 draw call");
+    assert!(pal_compiled.report.weighted_normals);
+    assert_eq!(
+        pal_compiled.report.variant_names,
+        vec!["Default", "Desert", "Arctic"]
+    );
+    let pal_sum = pal_compiled.report.palette_atlas.as_ref().expect("palette summary");
+    assert_eq!(pal_sum.swatch_count, 3);
+    let pal_glb = parse_glb_json(&pal_compiled.glb);
+    let exts_used = pal_glb["extensionsUsed"].as_array().expect("extensionsUsed");
+    assert!(exts_used.iter().any(|v| v == "KHR_materials_variants"));
+    assert!(exts_used.iter().any(|v| v == "KHR_mesh_quantization"));
+    assert_eq!(
+        pal_glb["extensions"]["KHR_materials_variants"]["variants"]
+            .as_array()
+            .expect("variants")
+            .len(),
+        3
+    );
+    let mappings = pal_glb["meshes"][0]["primitives"][0]["extensions"]["KHR_materials_variants"]
+        ["mappings"]
+        .as_array()
+        .expect("primitive variant mappings");
+    assert_eq!(mappings.len(), 3, "each palette theme should map its own palette material");
+    // Verify NEAREST sampler (9728) is used so swatches never bleed across mipmaps
+    let samplers = pal_glb["samplers"].as_array().expect("samplers");
+    assert!(samplers.iter().any(|s| s["magFilter"] == json!(9728)));
+
+    // 3. CAD Face-Tag Trim-Sheet UV Snapper (Insomniac "Ultimate Trim" preset) + KHR_materials_variants
+    let layout = TrimSheetLayout::ultimate_preset();
+    let (trim_uvs, trim_rep) = project_trim_sheet_uv0(panel, &layout);
+    assert_eq!(trim_uvs.len(), panel.faces.len());
+    assert!(
+        trim_rep.tagged_faces_matched > 0,
+        "expected Forma CAD tags (bevel/top/side/bottom) to match trim strips"
+    );
+    for face_uv in &trim_uvs {
+        for uv in face_uv {
+            assert!(uv[0].is_finite() && uv[1].is_finite());
+            assert!(
+                (0.0..=1.0).contains(&uv[1]),
+                "trim V must stay strictly inside [0,1], got {}",
+                uv[1]
+            );
+        }
+    }
+
+    let mut trim_opts = CompileOptions::for_engine(GameEngine::Unreal, "panel_trim");
+    trim_opts.uv0_mode = Uv0Mode::TrimSheet;
+    trim_opts.trim_sheet = Some(layout);
+    trim_opts.weighted_normals = true;
+    trim_opts.variants = vec![desert];
+    trim_opts.collider = None;
+    let trim_compiled = compile_game_scene(&fwn_scene, &trim_opts).expect("compile trim sheet");
+    assert!(trim_compiled.report.trim_sheet.is_some());
+    assert_eq!(trim_compiled.report.variant_names, vec!["Default", "Desert"]);
+    let trim_glb = parse_glb_json(&trim_compiled.glb);
+    assert_eq!(
+        trim_glb["extensions"]["KHR_materials_variants"]["variants"]
+            .as_array()
+            .expect("trim variants")
+            .len(),
+        2
+    );
+
+    // 4. Parametric Modular Kit Splitter (`split_kit_scene` + CLI `split` + MCP `split_parts`)
+    let mut kit_scene = Scene::new();
+    eval_script(
+        &mut kit_scene,
+        Dialect::Pipe,
+        r#"
+        wall_straight = box(4.0, 0.4, 3.0) | move(0, 0, 2.2) | mat("stone", color=(0.55, 0.57, 0.60), roughness=0.8)
+        pillar_corner = cyl(0.35, 3.0, 16) | move(6.0, 2.0, 2.5) | mat("stone", color=(0.55, 0.57, 0.60), roughness=0.8)
+        crate_small = box(0.9, 0.9, 0.9) | bevel("all", 0.04) | move(-5.0, 3.0, 1.8) | mat("wood", color=(0.62, 0.44, 0.28), roughness=0.75)
+        "#,
+    )
+    .expect("eval modular kit");
+
+    let split_dir = std::env::temp_dir().join("forma_gamedev_split_kit_test");
+    let _ = std::fs::remove_dir_all(&split_dir);
+    let mut split_tpl = CompileOptions::for_engine(GameEngine::Godot, "tile");
+    split_tpl.weighted_normals = true;
+    split_tpl.quantize = true;
+    split_tpl.uv0_mode = Uv0Mode::Palette;
+    let split_rep = split_kit_scene(
+        &kit_scene,
+        &split_dir,
+        &SplitKitOptions {
+            compile_template: split_tpl,
+            jobs: 2,
+            emit_tscn: true,
+            emit_manifest: true,
+        },
+    )
+    .expect("split modular kit");
+
+    assert_eq!(split_rep.total_parts, 3);
+    assert_eq!(split_rep.succeeded, 3);
+    assert_eq!(split_rep.failed, 0);
+    assert!(split_dir.join("kit_manifest.json").exists());
+    for part in &["wall_straight", "pillar_corner", "crate_small"] {
+        assert!(split_dir.join(format!("{part}.glb")).exists(), "missing {part}.glb");
+        assert!(split_dir.join(format!("{part}.tscn")).exists(), "missing {part}.tscn");
+        assert!(
+            split_dir.join(format!("{part}.manifest.json")).exists(),
+            "missing {part}.manifest.json"
+        );
+    }
+    // Every split tile must have been individually grounded in vertex space (non-zero Z pivot offset!)
+    for p in &split_rep.parts {
+        assert!(
+            p.pivot_offset[2].abs() > 0.5,
+            "tile '{}' should be individually Z-grounded, got pivot_offset {:?}",
+            p.part_name,
+            p.pivot_offset
+        );
+    }
+
+    // Verify CLI `split` and MCP `split_parts`
+    let bin = env!("CARGO_BIN_EXE_forma-gamedev");
+    let cli_split_dir = std::env::temp_dir().join("forma_gamedev_cli_split_test");
+    let _ = std::fs::remove_dir_all(&cli_split_dir);
+    let cli_out = std::process::Command::new(bin)
+        .args([
+            "split",
+            "a = box(1,1,1) | move(3,0,2)\nb = cyl(0.5,2,16) | move(-3,0,3)",
+            "--out-dir",
+            cli_split_dir.to_str().expect("utf8 path"),
+            "--weighted-normals",
+            "--palette-uv",
+            "--quantize",
+            "--tscn",
+            "--json",
+        ])
+        .output()
+        .expect("run cli split");
+    assert!(
+        cli_out.status.success(),
+        "cli split failed: {}",
+        String::from_utf8_lossy(&cli_out.stderr)
+    );
+    let cli_json: Value = serde_json::from_slice(&cli_out.stdout).expect("parse cli split json");
+    assert_eq!(cli_json["succeeded"], json!(2));
+    assert!(cli_split_dir.join("a.glb").exists());
+    assert!(cli_split_dir.join("b.tscn").exists());
+
+    let mcp_resp = forma_gamedev::mcp::handle_request(&json!({
+        "jsonrpc": "2.0",
+        "id": 99,
+        "method": "tools/call",
+        "params": {
+            "name": "gamedev_compile",
+            "arguments": {
+                "input": "p = box(1,1,1) | bevel(\"all\", 0.05) | move(0,0,0.5) | mat(\"steel\", color=(0.5,0.6,0.7))",
+                "out": split_dir.join("mcp_fwn.glb").to_str().expect("utf8"),
+                "uv0_mode": "trim_sheet",
+                "trim_sheet": "ultimate",
+                "weighted_normals": true,
+                "variants": ["Rust=steel:0.55,0.32,0.18:0.2:0.85"]
+            }
+        }
+    }))
+    .expect("mcp response");
+    assert!(mcp_resp.get("error").is_none(), "mcp error: {mcp_resp}");
+    assert!(split_dir.join("mcp_fwn.glb").exists());
+
+    let _ = std::fs::remove_dir_all(&split_dir);
+    let _ = std::fs::remove_dir_all(&cli_split_dir);
+}

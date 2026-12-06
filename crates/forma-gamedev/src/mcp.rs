@@ -12,9 +12,13 @@
 use crate::collider::{generate_colliders_capped, ColliderKind, DEFAULT_MAX_HULL_VERTS};
 use crate::engine::{GameEngine, PivotMode, SocketSpec};
 use crate::lod::{generate_lod_chain, LodOptions};
+use crate::materials::parse_variant_spec;
 use crate::pack_glb::{compile_game_mesh, compile_game_scene, CompileOptions};
 use crate::qa::{audit_game_mesh, audit_game_scene, QaOptions};
-use crate::sidecar::{build_asset_manifest, generate_godot_tscn};
+use crate::sidecar::{
+    build_asset_manifest, generate_godot_tscn, split_kit_scene, SplitKitOptions,
+};
+use crate::trim::TrimSheetLayout;
 use crate::uvs::Uv0Mode;
 use crate::vcolor::{AoMode, BakeOptions};
 use crate::{load_game_path_or_inline, LoadedGameInput};
@@ -55,7 +59,12 @@ pub fn tools_list_json() -> Value {
         ("engine", json!({ "type": "string", "enum": ["godot", "unity", "unreal", "threejs", "bevy"] })),
         ("name", json!({ "type": "string", "description": "Asset root name used for LOD/collider naming" })),
         ("pivot", json!({ "type": "string", "enum": ["keep", "bottom_center", "center", "bottom_corner"] })),
-        ("uv0_mode", json!({ "type": "string", "enum": ["box", "atlas"] })),
+        ("uv0_mode", json!({ "type": "string", "enum": ["box", "atlas", "palette", "trim_sheet"] })),
+        ("weighted_normals", json!({ "type": "boolean", "description": "Compute exact pre-triangulation Face-Weighted Normals on CAD n-gons" })),
+        ("weighted_normal_power", json!({ "type": "number", "description": "Area exponent for Face-Weighted Normals (default: 2.0)" })),
+        ("trim_sheet", json!({ "type": "string", "description": "Trim-sheet preset ('ultimate') or JSON layout string/file path" })),
+        ("variants", json!({ "type": "array", "items": { "type": "string" }, "description": "KHR_materials_variants specs: 'Name=mat:r,g,b[:metal[:rough]];...'" })),
+        ("split_parts", json!({ "type": "boolean", "description": "Split multi-part .forma scene into individually grounded .glb tiles inside 'out' directory" })),
         ("box_uv_meters", json!({ "type": "number" })),
         ("generate_uv1", json!({ "type": "boolean" })),
         ("uv1_res", json!({ "type": "integer" })),
@@ -228,6 +237,35 @@ fn call_tool(name: &str, args: &Value) -> std::result::Result<Value, String> {
             if let Some(q) = args.get("quantize").and_then(Value::as_bool) {
                 opts.quantize = q;
             }
+            if let Some(wn) = args.get("weighted_normals").and_then(Value::as_bool) {
+                opts.weighted_normals = wn;
+            }
+            if let Some(wnp) = args.get("weighted_normal_power").and_then(Value::as_f64) {
+                opts.weighted_normals = true;
+                opts.weighted_normal_power = wnp;
+            }
+            if let Some(ts) = args.get("trim_sheet").and_then(Value::as_str) {
+                let layout = if ts.eq_ignore_ascii_case("ultimate")
+                    || ts.eq_ignore_ascii_case("default")
+                {
+                    TrimSheetLayout::ultimate_preset()
+                } else if ts.trim_start().starts_with('{') {
+                    TrimSheetLayout::from_json_str(ts).map_err(|e| e.to_string())?
+                } else {
+                    let raw = std::fs::read_to_string(ts).map_err(|e| e.to_string())?;
+                    TrimSheetLayout::from_json_str(&raw).map_err(|e| e.to_string())?
+                };
+                opts.uv0_mode = Uv0Mode::TrimSheet;
+                opts.trim_sheet = Some(layout);
+            }
+            if let Some(vars) = args.get("variants").and_then(Value::as_array) {
+                for v in vars {
+                    if let Some(spec) = v.as_str() {
+                        opts.variants
+                            .push(parse_variant_spec(spec).map_err(|e| e.to_string())?);
+                    }
+                }
+            }
             if let Some(b) = args.get("unlit").and_then(Value::as_bool) {
                 opts.unlit = b;
             }
@@ -272,6 +310,33 @@ fn call_tool(name: &str, args: &Value) -> std::result::Result<Value, String> {
                         ],
                     });
                 }
+            }
+
+            if args
+                .get("split_parts")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
+                let LoadedGameInput::Scene(scene) = loaded else {
+                    return Err("split_parts requires a multi-part .forma scene script".into());
+                };
+                let emit_tscn = args.get("tscn_out").is_some();
+                let emit_manifest = args.get("manifest_out").is_some();
+                let rep = split_kit_scene(
+                    &scene,
+                    Path::new(out_path),
+                    &SplitKitOptions {
+                        compile_template: opts,
+                        jobs: 0,
+                        emit_tscn,
+                        emit_manifest,
+                    },
+                )
+                .map_err(|e| e.to_string())?;
+                return Ok(json!({
+                    "out_dir": out_path,
+                    "split_report": rep
+                }));
             }
 
             let compiled = match loaded {

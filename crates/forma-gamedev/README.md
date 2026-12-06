@@ -9,7 +9,14 @@ It is excluded from `workspace.default-members` and adds **zero bytes** to core 
 ## What It Does
 
 - **Non-boolean multi-material batching**: Merges multi-part scenes into a single LOD0 mesh with 1 primitive per distinct deduplicated material (minimum draw calls, zero CSG union artifacts) — or collapses all materials into **1 single draw call** with `--bake-maps <res>`.
-- **World-scale uniform box UV0 or Hullyeah Atlas UV0 (`--uv0-mode box|atlas`)**: Z-up-aligned box projection (`1 UV = N m`) for tiling modular kits, OR Hullyeah's adaptive non-overlapping `[0,1]^2` atlas for baked PBR props.
+- **World-scale uniform box UV0, Hullyeah Atlas UV0, 1-Draw Palette UV0, or CAD Trim-Sheet UV0 (`--uv0-mode box|atlas|palette|trim_sheet`)**:
+  - `box`: Z-up-aligned box projection (`1 UV = N m`) for tiling modular kits.
+  - `atlas`: Hullyeah's adaptive non-overlapping `[0,1]^2` atlas for baked PBR props.
+  - `palette` (`--palette-uv`): Packs all Forma `mat(...)` slots into a tiny `64×64` Albedo + Packed ORM palette PNG (`NEAREST` clamp sampler, zero swatch bleed) for **1 single draw call** (Synty / KayKit / LowPolyCrate stylized workflow).
+  - `trim_sheet` (`--trim-sheet ultimate|layout.json`): Insomniac "Ultimate Trim" style horizontal strip snapper routing faces automatically by Forma's semantic CAD tags (`bevel`/`chamfer`/`fillet`, `top`, `side`, `bottom`) aligned to each face's longest edge.
+- **Exact Pre-Triangulation Face-Weighted Normals (`--weighted-normals`)**: Computes area-weighted (`area^p`) smooth normals directly on Forma's un-triangulated `PolyMesh` n-gons and `bevel` tags *before* triangulation — keeping large planar panels optically flat while bevels catch crisp specular highlights (Star Citizen / Alien: Isolation mid-poly hard-surface workflow).
+- **`KHR_materials_variants` Multi-Skin Finishes (`--variant Name=mat:r,g,b[:m[:r]];...`)**: Packs multiple named material themes (`Default`, `Desert`, `Arctic`, `Rusted`) inside **one `.glb`** with shared geometry and UVs (works in both multi-material and `--palette-uv` 1-draw-call modes).
+- **Parametric Modular Kit Splitter (`forma-gamedev split <kit.forma> --out-dir <dir>`)**: Authors an entire modular wall/prop kit in one `.forma` script and splits every named part in parallel into individually `Y=0`-grounded `.glb` tiles (+ optional `.tscn` / `.manifest.json` + combined `kit_manifest.json`) for Godot `GridMap`/`MeshLibrary`, Unity Prefabs, and Unreal snap grids.
 - **Hullyeah Adaptive Lightmap UV1 (`TEXCOORD_1`)**: Ported from [`wrong-nebula/hullyeah`](https://github.com/wrong-nebula/hullyeah) — compiled-in `int8` Per-Mesh UV Strategy Controller (`1,468 B`, Top-2 selection) + Per-Edge UV Seam Scorer (`748 B`), material-aware flood-fill + fold-free small-island absorption, fold-safe local-global 2D ARAP relaxation, exact 2D convex-hull OBB + recursive hollow/L-shape splitting, and MaxRects (`BSSF`/`BAF`/`BLSF`/`ContactBl`) × 4 sort orders × 90° rotation with mipmap-safe gutters (**+12 to +28 pp** UV coverage, `0` overlaps).
 - **MikkTSpace-compatible tangents (`TANGENT`)**: Orthogonalized `VEC4` tangents with bitangent handedness computed *before* vertex-cache reordering.
 - **59× Faster `Fast-SDF-AO` + BVH Raytrace Vertex Baker (`COLOR_0`, `--ao-mode fast_sdf|raytrace`)**: Pure-Rust CPU port of [`wrong-nebula/Fast-SDF-AO`](https://github.com/wrong-nebula/Fast-SDF-AO) (exact Felzenszwalb–Huttenlocher 3D separable EDT + 5-cone SDF marching) calibrated with Hullyeah's `844 B` `int8` Multi-Cone SDF-AO MLP (`16→24→12→1`), plus BVH-accelerated exact raycast fallback, Z-height vertical gradient, smooth or quantized N-step toon ramp, convex edge-wear highlight, and optional `KHR_materials_unlit`.
@@ -59,6 +66,21 @@ forma-gamedev compile turret.forma --out turret_1draw.glb \
 forma-gamedev batch assets/props/ --out-dir build/godot/ \
   --engine godot --pivot bottom_center --bake-ao --lods 0.5,0.25 \
   --collider convex_decomp --quantize --tscn --manifest --jobs 8
+
+# Mid-poly hard-surface with Face-Weighted Normals, Ultimate Trim UVs & KHR_materials_variants
+forma-gamedev compile armor_panel.forma --out armor_panel.glb \
+  --engine unreal --weighted-normals --trim-sheet ultimate \
+  --variant "Desert=armor_blue:0.78,0.64,0.42:0.15:0.75" \
+  --variant "Arctic=armor_blue:0.86,0.90,0.95:0.20:0.45" \
+  --quantize
+
+# 1-draw-call stylized indie prop using a tiny 64x64 color-palette swatch atlas
+forma-gamedev compile turret.forma --out turret_palette.glb \
+  --engine godot --palette-uv --bake-ao --toon 4 --quantize
+
+# Split a multi-part parametric kit (.forma) into individually Y=0-grounded tiles + kit_manifest.json
+forma-gamedev split dungeon_kit.forma --out-dir build/dungeon_tiles/ \
+  --engine godot --weighted-normals --palette-uv --quantize --tscn --manifest
 
 # Compile a stylized cel-shaded / unlit prop
 forma-gamedev compile crate.forma --out crate_toon.glb \

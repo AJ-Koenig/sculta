@@ -7,6 +7,7 @@ use crate::pack_glb::{compile_game_mesh, compile_game_scene, CompileOptions, Com
 use crate::qa::{audit_game_mesh, audit_game_scene, GameQaReport, QaOptions};
 use crate::{load_game_path, GameError, LoadedGameInput, Result};
 use forma_core::math::Vec3;
+use forma_core::Scene;
 use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -376,6 +377,213 @@ fn process_one_batch_item(path: &Path, out_dir: &Path, opts: &BatchOptions) -> B
         qa_passed: qa_report.map(|q| q.passed),
         glb_bytes: compiled.glb.len(),
         triangles: compiled.report.lod0_triangles,
+        elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+        error: None,
+    }
+}
+
+/// Configuration for splitting a multi-part parametric `.forma` kit script into individually
+/// grounded `.glb` tiles (plus optional per-tile `.tscn` / `.manifest.json` + combined `kit_manifest.json`).
+#[derive(Debug, Clone)]
+pub struct SplitKitOptions {
+    pub compile_template: CompileOptions,
+    pub jobs: usize,
+    pub emit_tscn: bool,
+    pub emit_manifest: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SplitPartResult {
+    pub part_name: String,
+    pub output_glb: Option<String>,
+    pub tscn_file: Option<String>,
+    pub manifest_file: Option<String>,
+    pub ok: bool,
+    pub glb_bytes: usize,
+    pub triangles: usize,
+    pub pivot_offset: [f64; 3],
+    pub elapsed_ms: f64,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SplitKitReport {
+    pub kit_manifest: String,
+    pub total_parts: usize,
+    pub succeeded: usize,
+    pub failed: usize,
+    pub jobs: usize,
+    pub elapsed_ms: f64,
+    pub parts: Vec<SplitPartResult>,
+}
+
+/// Split every named part in a Forma `Scene` into its own individually pivot-normalized `.glb`
+/// tile in `out_dir` (ideal for authoring modular wall/prop kits in 1 `.forma` script for Godot
+/// `GridMap`/`MeshLibrary`, Unity Prefabs, and Unreal modular snap grids).
+pub fn split_kit_scene(
+    scene: &Scene,
+    out_dir: &Path,
+    opts: &SplitKitOptions,
+) -> Result<SplitKitReport> {
+    let names = scene.part_names();
+    if names.is_empty() {
+        return Err(GameError::InvalidGeometry(
+            "scene has no named parts to split".into(),
+        ));
+    }
+    std::fs::create_dir_all(out_dir)?;
+
+    let mut owned_parts: Vec<(String, forma_core::PolyMesh)> = Vec::with_capacity(names.len());
+    for name in names {
+        let part = scene.get_part(&name)?;
+        owned_parts.push((name, part.as_ref().clone()));
+    }
+
+    let max_threads = std::thread::available_parallelism()
+        .map(std::num::NonZeroUsize::get)
+        .unwrap_or(1);
+    let jobs = if opts.jobs == 0 {
+        max_threads
+    } else {
+        opts.jobs
+    }
+    .clamp(1, owned_parts.len());
+
+    let start = Instant::now();
+    let next_idx = AtomicUsize::new(0);
+    let mut results: Vec<Option<SplitPartResult>> = (0..owned_parts.len()).map(|_| None).collect();
+    let results_mutex = std::sync::Mutex::new(&mut results);
+    let parts_ref = &owned_parts;
+
+    std::thread::scope(|s| {
+        for _ in 0..jobs {
+            let next_ref = &next_idx;
+            let res_ref = &results_mutex;
+            s.spawn(move || loop {
+                let i = next_ref.fetch_add(1, Ordering::Relaxed);
+                if i >= parts_ref.len() {
+                    break;
+                }
+                let (ref part_name, ref mesh) = parts_ref[i];
+                let item = compile_one_split_part(part_name, mesh, out_dir, opts);
+                if let Ok(mut guard) = res_ref.lock() {
+                    guard[i] = Some(item);
+                }
+            });
+        }
+    });
+
+    let parts: Vec<SplitPartResult> = results.into_iter().flatten().collect();
+    let succeeded = parts.iter().filter(|p| p.ok).count();
+    let failed = parts.len() - succeeded;
+    let elapsed_ms = start.elapsed().as_secs_f64() * 1000.0;
+
+    let kit_manifest_path = out_dir.join("kit_manifest.json");
+    let report = SplitKitReport {
+        kit_manifest: kit_manifest_path.to_string_lossy().into_owned(),
+        total_parts: parts.len(),
+        succeeded,
+        failed,
+        jobs,
+        elapsed_ms,
+        parts,
+    };
+    let manifest_txt = serde_json::to_string_pretty(&report)
+        .map_err(|e| GameError::InvalidOption(format!("serialize kit manifest: {e}")))?;
+    std::fs::write(&kit_manifest_path, manifest_txt)?;
+    Ok(report)
+}
+
+fn compile_one_split_part(
+    part_name: &str,
+    mesh: &forma_core::PolyMesh,
+    out_dir: &Path,
+    opts: &SplitKitOptions,
+) -> SplitPartResult {
+    let t0 = Instant::now();
+    let safe_name: String = part_name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let mut c_opts = opts.compile_template.clone();
+    c_opts.asset_name = safe_name.clone();
+
+    let compiled = match compile_game_mesh(mesh, &c_opts) {
+        Ok(c) => c,
+        Err(e) => {
+            return SplitPartResult {
+                part_name: part_name.to_string(),
+                output_glb: None,
+                tscn_file: None,
+                manifest_file: None,
+                ok: false,
+                glb_bytes: 0,
+                triangles: 0,
+                pivot_offset: [0.0; 3],
+                elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+                error: Some(e.to_string()),
+            };
+        }
+    };
+
+    let glb_name = format!("{safe_name}.glb");
+    let glb_path = out_dir.join(&glb_name);
+    if let Err(e) = std::fs::write(&glb_path, &compiled.glb) {
+        return SplitPartResult {
+            part_name: part_name.to_string(),
+            output_glb: None,
+            tscn_file: None,
+            manifest_file: None,
+            ok: false,
+            glb_bytes: 0,
+            triangles: 0,
+            pivot_offset: compiled.report.pivot_offset,
+            elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
+            error: Some(e.to_string()),
+        };
+    }
+
+    let mut tscn_file = None;
+    if opts.emit_tscn {
+        let tscn = generate_godot_tscn(
+            &safe_name,
+            &glb_name,
+            &compiled.colliders,
+            &c_opts.sockets,
+            compiled.report.pivot_offset,
+        );
+        let tp = out_dir.join(format!("{safe_name}.tscn"));
+        if std::fs::write(&tp, tscn).is_ok() {
+            tscn_file = Some(tp.to_string_lossy().into_owned());
+        }
+    }
+
+    let mut manifest_file = None;
+    if opts.emit_manifest {
+        let manifest = build_asset_manifest(&glb_name, &compiled.report, &c_opts.sockets, None);
+        let mp = out_dir.join(format!("{safe_name}.manifest.json"));
+        if let Ok(txt) = serde_json::to_string_pretty(&manifest) {
+            if std::fs::write(&mp, txt).is_ok() {
+                manifest_file = Some(mp.to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    SplitPartResult {
+        part_name: part_name.to_string(),
+        output_glb: Some(glb_path.to_string_lossy().into_owned()),
+        tscn_file,
+        manifest_file,
+        ok: true,
+        glb_bytes: compiled.glb.len(),
+        triangles: compiled.report.lod0_triangles,
+        pivot_offset: compiled.report.pivot_offset,
         elapsed_ms: t0.elapsed().as_secs_f64() * 1000.0,
         error: None,
     }

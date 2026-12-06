@@ -21,6 +21,13 @@ use crate::collider::{
 };
 use crate::engine::{GameEngine, PivotMode, SocketSpec};
 use crate::lod::{generate_lod_chain, LodOptions, LodSummary};
+use crate::materials::{
+    build_palette_uv_atlas, MaterialVariant, PaletteAtlas, PaletteAtlasSummary,
+};
+use crate::normals::{
+    compute_face_weighted_normals, DEFAULT_FWN_POWER, DEFAULT_FWN_SMOOTH_DEG,
+};
+use crate::trim::{project_trim_sheet_uv0, TrimSheetLayout, TrimSheetReport};
 use crate::uvs::{
     compute_triangle_tangents, generate_lightmap_uv1, measure_texel_density, project_box_uv0,
     unwrap_hullyeah_atlas, LightmapUv1Report, TexelDensityReport, Uv0Mode,
@@ -73,6 +80,16 @@ pub struct CompileOptions {
     pub sockets: Vec<SocketSpec>,
     /// Emit `KHR_materials_unlit` on materials (for baked-lighting / stylized / retro assets).
     pub unlit: bool,
+    /// Compute exact pre-triangulation Face-Weighted Normals (`area^p`) on Forma `PolyMesh` n-gons
+    /// (Star Citizen / Alien: Isolation mid-poly hard-surface shading).
+    pub weighted_normals: bool,
+    /// Exponent `p` for Face-Weighted Normals (default `2.0`).
+    pub weighted_normal_power: f64,
+    /// Optional trim-sheet layout used when `uv0_mode == Uv0Mode::TrimSheet` (or auto-activates
+    /// trim-sheet UV projection when `Some(_)` and `uv0_mode == Uv0Mode::Box`).
+    pub trim_sheet: Option<TrimSheetLayout>,
+    /// Optional `KHR_materials_variants` themes (e.g. `Desert`, `Arctic`) packed into one `.glb`.
+    pub variants: Vec<MaterialVariant>,
 }
 
 impl CompileOptions {
@@ -101,6 +118,10 @@ impl CompileOptions {
             concavity_threshold: 0.08,
             sockets: Vec::new(),
             unlit: false,
+            weighted_normals: false,
+            weighted_normal_power: DEFAULT_FWN_POWER,
+            trim_sheet: None,
+            variants: Vec::new(),
         }
     }
 }
@@ -113,6 +134,7 @@ pub struct CompileReport {
     pub pivot_offset: [f64; 3],
     pub glb_bytes: usize,
     pub quantized: bool,
+    pub weighted_normals: bool,
     pub draw_calls_lod0: usize,
     pub material_count: usize,
     pub lod0_vertices: usize,
@@ -123,6 +145,9 @@ pub struct CompileReport {
     pub texel_density: TexelDensityReport,
     pub lightmap_uv1: Option<LightmapUv1Report>,
     pub baked_maps: Option<BakedMapsSummary>,
+    pub palette_atlas: Option<PaletteAtlasSummary>,
+    pub trim_sheet: Option<TrimSheetReport>,
+    pub variant_names: Vec<String>,
     pub has_tangents: bool,
     pub has_vertex_colors: bool,
     pub unlit: bool,
@@ -269,6 +294,7 @@ struct GlbBuilder {
     nodes: Vec<Value>,
     extensions_used: Vec<String>,
     extensions_required: Vec<String>,
+    variant_names: Vec<String>,
 }
 
 impl GlbBuilder {
@@ -285,6 +311,14 @@ impl GlbBuilder {
             nodes: Vec::new(),
             extensions_used: Vec::new(),
             extensions_required: Vec::new(),
+            variant_names: Vec::new(),
+        }
+    }
+
+    fn set_variants(&mut self, names: Vec<String>) {
+        if !names.is_empty() {
+            self.mark_extension("KHR_materials_variants", false);
+            self.variant_names = names;
         }
     }
 
@@ -303,15 +337,32 @@ impl GlbBuilder {
         }
     }
 
-    fn push_png_texture(&mut self, name: &str, png_bytes: &[u8]) -> usize {
-        if self.samplers.is_empty() {
+    fn push_png_texture_with_sampler(
+        &mut self,
+        name: &str,
+        png_bytes: &[u8],
+        nearest: bool,
+    ) -> usize {
+        let sampler_idx = if nearest {
+            let idx = self.samplers.len();
             self.samplers.push(json!({
-                "magFilter": 9729, // LINEAR
-                "minFilter": 9987, // LINEAR_MIPMAP_LINEAR
+                "magFilter": 9728, // NEAREST — zero swatch bleed on palette atlases
+                "minFilter": 9728, // NEAREST
                 "wrapS": 33071,    // CLAMP_TO_EDGE
                 "wrapT": 33071
             }));
-        }
+            idx
+        } else {
+            if self.samplers.is_empty() {
+                self.samplers.push(json!({
+                    "magFilter": 9729, // LINEAR
+                    "minFilter": 9987, // LINEAR_MIPMAP_LINEAR
+                    "wrapS": 33071,    // CLAMP_TO_EDGE
+                    "wrapT": 33071
+                }));
+            }
+            0
+        };
         self.align4();
         let byte_offset = self.bin.len();
         self.bin.extend_from_slice(png_bytes);
@@ -329,10 +380,14 @@ impl GlbBuilder {
         }));
         let tex_idx = self.textures.len();
         self.textures.push(json!({
-            "sampler": 0,
+            "sampler": sampler_idx,
             "source": img_idx
         }));
         tex_idx
+    }
+
+    fn push_png_texture(&mut self, name: &str, png_bytes: &[u8]) -> usize {
+        self.push_png_texture_with_sampler(name, png_bytes, false)
     }
 
     fn push_vec3_accessor(
@@ -730,6 +785,40 @@ impl GlbBuilder {
         idx
     }
 
+    fn add_palette_pbr_material(
+        &mut self,
+        name: &str,
+        palette: &PaletteAtlas,
+        unlit: bool,
+    ) -> usize {
+        let alb_tex =
+            self.push_png_texture_with_sampler(&format!("{name}_palette"), &palette.albedo_png, true);
+        let orm_tex = self.push_png_texture_with_sampler(
+            &format!("{name}_palette_orm"),
+            &palette.orm_png,
+            true,
+        );
+
+        let idx = self.materials.len();
+        let mut obj = Map::new();
+        obj.insert("name".into(), json!(format!("{name}_palette_pbr")));
+        obj.insert(
+            "pbrMetallicRoughness".into(),
+            json!({
+                "baseColorTexture": { "index": alb_tex },
+                "metallicRoughnessTexture": { "index": orm_tex },
+                "metallicFactor": 1.0,
+                "roughnessFactor": 1.0
+            }),
+        );
+        if unlit {
+            obj.insert("extensions".into(), json!({ "KHR_materials_unlit": {} }));
+            self.mark_extension("KHR_materials_unlit", false);
+        }
+        self.materials.push(Value::Object(obj));
+        idx
+    }
+
     fn finish(mut self, root_nodes: Vec<usize>) -> Vec<u8> {
         self.align4();
         let mut root = Map::new();
@@ -766,6 +855,21 @@ impl GlbBuilder {
             root.insert(
                 "extensionsRequired".into(),
                 json!(self.extensions_required),
+            );
+        }
+        if !self.variant_names.is_empty() {
+            let var_objs: Vec<Value> = self
+                .variant_names
+                .iter()
+                .map(|n| json!({ "name": n }))
+                .collect();
+            root.insert(
+                "extensions".into(),
+                json!({
+                    "KHR_materials_variants": {
+                        "variants": var_objs
+                    }
+                }),
             );
         }
 
@@ -821,9 +925,14 @@ struct VisualPackSettings<'a> {
     generate_tangents: bool,
     optimize_vcache: bool,
     quantize: bool,
+    weighted_normals: bool,
+    weighted_normal_power: f64,
     mat_index_map: &'a [usize],
-    /// When `Some(mat_idx)`, merge ALL faces into 1 single draw call using the baked PBR material.
+    /// When `Some(mat_idx)`, merge ALL faces into 1 single draw call using the baked/palette PBR material.
     single_baked_material: Option<usize>,
+    /// Per-primitive `KHR_materials_variants` table: indexed by `group_id` (`0` for single-material
+    /// or `mat_id as usize` for multi-material) -> `Vec<(variant_idx, gltf_mat_idx)>`.
+    variant_mappings: &'a [Vec<(usize, usize)>],
 }
 
 fn mesh_gltf_quant_trs(mesh: &PolyMesh) -> ([f32; 3], [f32; 3]) {
@@ -854,7 +963,11 @@ fn pack_visual_mesh(
     mesh: &PolyMesh,
     cfg: &VisualPackSettings<'_>,
 ) -> (usize, PackedPrimStats) {
-    let corner_normals = mesh.compute_corner_normals();
+    let corner_normals = if cfg.weighted_normals {
+        compute_face_weighted_normals(mesh, cfg.weighted_normal_power, DEFAULT_FWN_SMOOTH_DEG)
+    } else {
+        mesh.compute_corner_normals()
+    };
     let quant_trs = if cfg.quantize {
         Some(mesh_gltf_quant_trs(mesh))
     } else {
@@ -1048,12 +1161,42 @@ fn pack_visual_mesh(
             Some(m) => m,
             None => cfg.mat_index_map.get(mat_id as usize).copied().unwrap_or(0),
         };
-        primitives.push(json!({
-            "attributes": Value::Object(attrs),
-            "indices": idx_acc,
-            "material": gltf_mat_idx,
-            "mode": 4
-        }));
+        let mut prim = Map::new();
+        prim.insert("attributes".into(), Value::Object(attrs));
+        prim.insert("indices".into(), json!(idx_acc));
+        prim.insert("material".into(), json!(gltf_mat_idx));
+        prim.insert("mode".into(), json!(4));
+        if let Some(vmap) = cfg.variant_mappings.get(mat_id as usize) {
+            if !vmap.is_empty() {
+                // Group variant indices sharing the same glTF material index per glTF 2.0 spec
+                let mut grouped: Vec<(usize, Vec<usize>)> = Vec::new();
+                for &(v_idx, m_idx) in vmap {
+                    if let Some((_, list)) = grouped.iter_mut().find(|(m, _)| *m == m_idx) {
+                        list.push(v_idx);
+                    } else {
+                        grouped.push((m_idx, vec![v_idx]));
+                    }
+                }
+                let mappings: Vec<Value> = grouped
+                    .into_iter()
+                    .map(|(m_idx, v_list)| {
+                        json!({
+                            "material": m_idx,
+                            "variants": v_list
+                        })
+                    })
+                    .collect();
+                prim.insert(
+                    "extensions".into(),
+                    json!({
+                        "KHR_materials_variants": {
+                            "mappings": mappings
+                        }
+                    }),
+                );
+            }
+        }
+        primitives.push(Value::Object(prim));
     }
 
     let mesh_idx = builder.meshes.len();
@@ -1146,15 +1289,37 @@ pub fn compile_game_mesh(mesh: &PolyMesh, opts: &CompileOptions) -> Result<Compi
     // 2. Compute LOD0 UV0 BEFORE LOD decimation so `LOD1..N` inherit exact interpolated LOD0 UVs!
     let effective_uv0_mode = if opts.bake_maps_res.is_some() {
         Uv0Mode::Atlas
+    } else if opts.trim_sheet.is_some() && opts.uv0_mode == Uv0Mode::Box {
+        Uv0Mode::TrimSheet
     } else {
         opts.uv0_mode
     };
+    let mut palette_atlas: Option<PaletteAtlas> = None;
+    let mut trim_sheet_report: Option<TrimSheetReport> = None;
     let (lod0_uv0, uv0_atlas_rep): (Vec<Vec<[f32; 2]>>, Option<LightmapUv1Report>) =
         match effective_uv0_mode {
             Uv0Mode::Atlas => {
                 let (uvs, rep) =
                     unwrap_hullyeah_atlas(&working, 45.0, opts.uv1_res, opts.uv1_gutter_px);
                 (uvs, Some(rep))
+            }
+            Uv0Mode::Palette => {
+                let pal = build_palette_uv_atlas(&working);
+                let uvs = pal.face_uv0.clone();
+                palette_atlas = Some(pal);
+                (uvs, None)
+            }
+            Uv0Mode::TrimSheet => {
+                let layout = match &opts.trim_sheet {
+                    Some(l) => {
+                        l.validate()?;
+                        l.clone()
+                    }
+                    None => TrimSheetLayout::ultimate_preset(),
+                };
+                let (uvs, rep) = project_trim_sheet_uv0(&working, &layout);
+                trim_sheet_report = Some(rep);
+                (uvs, None)
             }
             Uv0Mode::Box => {
                 let uvs = match opts.box_uv_meters {
@@ -1216,11 +1381,60 @@ pub fn compile_game_mesh(mesh: &PolyMesh, opts: &CompileOptions) -> Result<Compi
     // 6. Pack binary glTF 2.0
     let mut builder = GlbBuilder::new();
     let mut mat_index_map = Vec::with_capacity(working.materials.len());
+    let mut variant_mappings: Vec<Vec<(usize, usize)>> = Vec::new();
+    let mut variant_names_out: Vec<String> = Vec::new();
+
     let single_baked_material = if let Some(maps) = &baked_maps {
         Some(builder.add_baked_pbr_material(&opts.asset_name, maps, opts.unlit))
+    } else if let Some(pal) = &palette_atlas {
+        let base_idx = builder.add_palette_pbr_material(&opts.asset_name, pal, opts.unlit);
+        if !opts.variants.is_empty() {
+            variant_names_out.push("Default".into());
+            let mut vmap = vec![(0_usize, base_idx)];
+            for (vi, var) in opts.variants.iter().enumerate() {
+                variant_names_out.push(var.name.clone());
+                let mut var_mesh = working.clone();
+                for m in &mut var_mesh.materials {
+                    if let Some(ov) = var.override_for(&m.name) {
+                        *m = ov.apply_to(m, &var.name);
+                    }
+                }
+                let var_pal = build_palette_uv_atlas(&var_mesh);
+                let var_mat_idx = builder.add_palette_pbr_material(
+                    &format!("{}_{}", opts.asset_name, var.name),
+                    &var_pal,
+                    opts.unlit,
+                );
+                vmap.push((vi + 1, var_mat_idx));
+            }
+            builder.set_variants(variant_names_out.clone());
+            variant_mappings.push(vmap);
+        }
+        Some(base_idx)
     } else {
         for m in &working.materials {
             mat_index_map.push(builder.add_material(m, opts.unlit));
+        }
+        if !opts.variants.is_empty() {
+            variant_names_out.push("Default".into());
+            for var in &opts.variants {
+                variant_names_out.push(var.name.clone());
+            }
+            builder.set_variants(variant_names_out.clone());
+            variant_mappings.resize(working.materials.len(), Vec::new());
+            for (mi, base_mat) in working.materials.iter().enumerate() {
+                let base_gltf_idx = mat_index_map[mi];
+                variant_mappings[mi].push((0, base_gltf_idx));
+                for (vi, var) in opts.variants.iter().enumerate() {
+                    let gltf_idx = if let Some(ov) = var.override_for(&base_mat.name) {
+                        let themed = ov.apply_to(base_mat, &var.name);
+                        builder.add_material(&themed, opts.unlit)
+                    } else {
+                        base_gltf_idx
+                    };
+                    variant_mappings[mi].push((vi + 1, gltf_idx));
+                }
+            }
         }
         None
     };
@@ -1261,8 +1475,11 @@ pub fn compile_game_mesh(mesh: &PolyMesh, opts: &CompileOptions) -> Result<Compi
             generate_tangents: opts.generate_tangents,
             optimize_vcache: opts.optimize_vcache,
             quantize: opts.quantize,
+            weighted_normals: opts.weighted_normals,
+            weighted_normal_power: opts.weighted_normal_power,
             mat_index_map: &mat_index_map,
             single_baked_material,
+            variant_mappings: &variant_mappings,
         },
     );
     let lod0_node_idx = push_visual_node(
@@ -1305,8 +1522,11 @@ pub fn compile_game_mesh(mesh: &PolyMesh, opts: &CompileOptions) -> Result<Compi
                 generate_tangents: opts.generate_tangents,
                 optimize_vcache: opts.optimize_vcache,
                 quantize: opts.quantize,
+                weighted_normals: opts.weighted_normals,
+                weighted_normal_power: opts.weighted_normal_power,
                 mat_index_map: &mat_index_map,
                 single_baked_material,
+                variant_mappings: &variant_mappings,
             },
         );
         let n_idx = push_visual_node(
@@ -1381,6 +1601,7 @@ pub fn compile_game_mesh(mesh: &PolyMesh, opts: &CompileOptions) -> Result<Compi
         pivot_offset: [pivot_delta.x, pivot_delta.y, pivot_delta.z],
         glb_bytes: glb.len(),
         quantized: opts.quantize,
+        weighted_normals: opts.weighted_normals,
         draw_calls_lod0: lod0_stats.draw_calls,
         material_count,
         lod0_vertices: lod0_stats.vertices,
@@ -1391,6 +1612,9 @@ pub fn compile_game_mesh(mesh: &PolyMesh, opts: &CompileOptions) -> Result<Compi
         texel_density,
         lightmap_uv1: lightmap_report,
         baked_maps: baked_maps.as_ref().map(BakedPbrMaps::summary),
+        palette_atlas: palette_atlas.as_ref().map(PaletteAtlas::summary),
+        trim_sheet: trim_sheet_report,
+        variant_names: variant_names_out,
         has_tangents: opts.generate_tangents,
         has_vertex_colors: opts.bake_vcolor.is_some(),
         unlit: opts.unlit,
