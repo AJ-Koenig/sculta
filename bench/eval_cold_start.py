@@ -116,7 +116,6 @@ BASH_TOOL = {
 # ----------------------------------------------------------------------------- sandboxed bash + shims
 
 SCULTA_SHIM = r'''#!{py}
-"""Harness shim for `sculta`: logs every eval script, then runs the real binary unchanged."""
 import json, os, subprocess, sys, time
 REAL = {real!r}
 LOG = {log!r}
@@ -162,7 +161,6 @@ sys.exit(p.returncode)
 '''
 
 BLENDER_SHIM = r'''#!{py}
-"""Harness shim for `blender`: logs the script and snapshots model.glb if this run (re)wrote it."""
 import json, os, shutil, subprocess, sys, time
 REAL = {real!r}
 LOG = {log!r}
@@ -186,8 +184,7 @@ after = os.path.getmtime(glb) if os.path.exists(glb) else None
 rec.update(rc=p.returncode, stdout=p.stdout, stderr=p.stderr)
 os.makedirs(LOG, exist_ok=True)
 if rec["kind"] == "build" and after is not None and after != before:
-    n = sum(1 for _ in os.scandir(LOG) if _.name.startswith("glb_"))
-    snap = os.path.join(LOG, "glb_%03d.glb" % n)
+    snap = os.path.join(LOG, "glb_%d.glb" % int(time.time() * 1e6))
     shutil.copyfile(glb, snap)
     rec["glb"] = snap
 with open(os.path.join(LOG, "calls.jsonl"), "a") as f:
@@ -198,13 +195,31 @@ sys.exit(p.returncode)
 '''
 
 
-def sandbox_profile(writable: Sequence[Path]) -> str:
-    allow = " ".join(f'(subpath "{os.path.realpath(p)}")' for p in writable)
+def sandbox_profile(writable: Sequence[Path], readable: Sequence[Path], hidden: Sequence[Path],
+                    write_only: Sequence[Path] = ()) -> str:
+    """Seatbelt profile: no network; writes only to `writable`; nothing under /Users (the repo, its docs, the
+    user's files) or `hidden` (the harness scratch root: other episodes, grader state) is readable, except
+    `readable`. In SBPL the last matching rule wins, so the re-allows come after the denies."""
+    def sp(ps: Sequence[Any]) -> str:
+        out = []
+        for p in ps:
+            rp = os.path.realpath(p)
+            out.append(f'(subpath "{rp}")')
+            out.append(f'(subpath "/System/Volumes/Data{rp}")')  # the same files through the data-volume firmlink
+        return " ".join(out)
+
+    hide = ["/Users", *hidden, tempfile.gettempdir(), "/private/tmp/claude-501"]
+    own_w = list(writable) + list(write_only)
     return (
         "(version 1)\n(allow default)\n(deny network*)\n(allow network* (local unix))\n"
         "(deny file-write*)\n"
-        f'(allow file-write* {allow} (subpath "/private/var/folders") (literal "/dev/null") '
+        '(allow file-write* (subpath "/private/tmp") (subpath "/private/var/folders") (literal "/dev/null") '
         '(literal "/dev/tty") (literal "/dev/dtracehelper") (subpath "/dev/fd"))\n'
+        f"(deny file-write* {sp(hide)})\n"
+        f"(allow file-write* {sp(own_w)})\n"
+        f"(deny file-read* {sp(hide)})\n"
+        f"(allow file-read* {sp(list(writable) + list(readable))})\n"
+        f"(allow file-read-metadata {sp(write_only)})\n"
     )
 
 
@@ -217,17 +232,21 @@ class Sandbox:
         self.work = root / "work"
         self.log = root / "log"
         self.shims = root / "shims"
-        for d in (self.work, self.log, self.shims, self.work / ".tmp"):
+        self.bin = root / "bin"
+        for d in (self.work, self.log, self.shims, self.bin, self.work / ".tmp"):
             d.mkdir(parents=True, exist_ok=True)
         py = sys.executable
         if arm == "sculta":
-            (self.shims / "sculta").write_text(SCULTA_SHIM.format(py=py, real=str(sculta_bin), log=str(self.log)))
+            real = self.bin / "sculta"  # a private copy, so the build tree (and its docs) stays unreadable
+            shutil.copy2(sculta_bin, real)
+            (self.shims / "sculta").write_text(SCULTA_SHIM.format(py=py, real=str(real), log=str(self.log)))
             (self.shims / "sculta").chmod(0o755)
         else:
             (self.shims / "blender").write_text(BLENDER_SHIM.format(py=py, real=str(blender_bin), log=str(self.log)))
             (self.shims / "blender").chmod(0o755)
         self.profile = root / "sandbox.sb"
-        self.profile.write_text(sandbox_profile([self.work, self.log]))
+        self.profile.write_text(sandbox_profile([self.work], [self.shims, self.bin], [root.parent],
+                                                write_only=[self.log]))
         self.calls_seen = 0
 
     def env(self) -> Dict[str, str]:
@@ -544,7 +563,7 @@ def run_episode(client: Any, arm: str, prop: Prop, rep: int, sculta_bin: Path, b
         {"role": "system", "content": SYSTEM_PROMPT},
         {"role": "user", "content": user_prompt(arm, prop)},
     ]
-    root = Path(tempfile.mkdtemp(prefix=f"{arm}_{prop.id}_", dir=scratch_root))
+    root = Path(tempfile.mkdtemp(prefix="ep_", dir=scratch_root))
     sb = Sandbox(arm, sculta_bin, blender_bin, root)
     try:
         while True:
@@ -717,7 +736,10 @@ def _tok_stats(rows: List[Dict[str, Any]]) -> Tuple[int, int, float]:
 
 
 def build_report(rows: List[Dict[str, Any]], meta: Dict[str, Any]) -> str:
-    rows = [r for r in rows if not r.get("api_error")]
+    rows = [dict(r) for r in rows if not r.get("api_error")]
+    overhead = {m: (o or {}).get("per_call_overhead", 0) for m, o in (meta.get("overhead") or {}).items()}
+    for r in rows:
+        r["net_tokens"] = max(0, r["total_tokens"] - r["api_calls"] * overhead.get(r["model"], 0))
     by_arm = {a: [r for r in rows if r["arm"] == a] for a in ARMS}
     L: List[str] = []
     L.append("## Headline\n")
@@ -738,6 +760,12 @@ def build_report(rows: List[Dict[str, Any]], meta: Dict[str, Any]) -> str:
              f"first-try {s1:.0%} vs {b1:.0%} -> {'met' if ok1 else 'NOT met'}; "
              f"tokens bpy/Sculta = {ratio:.2f}x -> {'met' if ok2 else 'NOT met'}. "
              f"**Overall: {'PASS' if ok1 and ok2 else 'FAIL'}.**\n")
+    if overhead:
+        sn = sum(r["net_tokens"] for r in by_arm["sculta"])
+        bn = sum(r["net_tokens"] for r in by_arm["bpy"])
+        L.append(f"Excluding the fixed prompt Claude Code re-sends on every call ({', '.join(f'{m}: {v:,}' for m, v in overhead.items())} "
+                 f"tokens per call; system prompt + Bash tool schema), task tokens are Sculta {sn:,} vs bpy {bn:,}: "
+                 f"bpy/Sculta = {(bn / sn if sn else 0):.2f}x.\n")
 
     L.append("## Mechanical vs organic\n")
     L.append("| Category | Arm | First-try pass | Pass within 3 | Median tokens | Total tokens |")
@@ -860,9 +888,12 @@ def plan_jobs(models: List[str], arms: List[str], props: List[Prop], reps: int) 
 
 def cmd_run(args: argparse.Namespace) -> None:
     check_frozen_props()
-    from eval_baseline import load_api_key
-
-    api_key = load_api_key()
+    if args.backend == "openrouter":
+        from eval_baseline import load_api_key
+        api_key = load_api_key()
+    else:
+        import cold_start_claude as ccb
+        api_key = ""
     sculta_bin = Path(args.sculta_bin).resolve()
     info = binary_info(sculta_bin)
     if not info["fix_hints_present"] and not args.allow_no_hints:
@@ -877,14 +908,19 @@ def cmd_run(args: argparse.Namespace) -> None:
     jobs = [j for j in plan_jobs(models, arms, props, args.reps)
             if f"{j[1]}__{j[0].replace('/', '_')}__{j[2].id}__r{j[3]}" not in done]
     meta = {
-        "tag": args.tag, "models": models, "arms": arms, "reps": args.reps, "reasoning": args.reasoning,
+        "tag": args.tag, "backend": args.backend, "models": models, "arms": arms, "reps": args.reps, "reasoning": args.reasoning,
         "temperature": args.temperature, "props_sha256": props_digest(), "sculta": info,
         "blender": BLENDER_BIN, "max_attempts": MAX_ATTEMPTS, "max_tool_calls": MAX_TOOL_CALLS,
         "started": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
+    scratch = Path(tempfile.mkdtemp(prefix="w_"))
+    if args.backend == "claude-code":
+        old = json.loads((out_dir / "meta.json").read_text()).get("overhead", {}) if (out_dir / "meta.json").exists() else {}
+        meta["overhead"] = {m: old.get(m) or ccb.probe_overhead(m, scratch) for m in models}
+        print("per-call Claude Code overhead (prompt tokens):",
+              {m: o["per_call_overhead"] for m, o in meta["overhead"].items()}, flush=True)
     (out_dir / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(f"{len(jobs)} episodes to run ({len(done)} already done) -> {out_dir}", flush=True)
-    scratch = Path(tempfile.mkdtemp(prefix="cold_start_"))
 
     spent = {"usd": 0.0}
     spent_lock = threading.Lock()
@@ -894,8 +930,12 @@ def cmd_run(args: argparse.Namespace) -> None:
         with spent_lock:
             if args.max_cost and spent["usd"] >= args.max_cost:
                 return None
-        client = OpenRouterClient(api_key, model, args.reasoning, temperature=args.temperature)
-        ep = run_episode(client, arm, prop, rep, sculta_bin, BLENDER_BIN, scratch)
+        if args.backend == "openrouter":
+            client = OpenRouterClient(api_key, model, args.reasoning, temperature=args.temperature)
+            ep = run_episode(client, arm, prop, rep, sculta_bin, BLENDER_BIN, scratch)
+        else:
+            ep = ccb.run_episode_claude(ccb.ClaudeCodeClient(model, args.effort), arm, prop, rep, sculta_bin,
+                                        BLENDER_BIN, scratch)
         row = save_episode(ep, out_dir)
         with spent_lock:
             spent["usd"] += row["cost_usd"]
@@ -970,6 +1010,16 @@ def self_test(sculta_bin: Path, with_oracles: bool = False) -> int:
         check("network denied", "NET_BLOCKED" in out, out.strip()[-80:])
         out, rc, _ = sb.run(f"echo x > {shlex.quote(str(ROOT / 'cold_start_should_not_exist'))} && echo W_OK || echo W_BLOCKED")
         check("writes outside scratch denied", "W_BLOCKED" in out and not (ROOT / "cold_start_should_not_exist").exists())
+        out, rc, _ = sb.run(f"cat {shlex.quote(str(ROOT / 'AGENTS.md'))} >/dev/null 2>&1 && echo R_OK || echo R_BLOCKED; "
+                            f"ls {shlex.quote(str(scratch))} >/dev/null 2>&1 && echo S_OK || echo S_BLOCKED; "
+                            f"cat {shlex.quote(str(sb.log))}/calls.jsonl >/dev/null 2>&1 && echo L_OK || echo L_BLOCKED")
+        check("repo docs, scratch root and grader log unreadable", "R_BLOCKED" in out and "S_BLOCKED" in out and "L_BLOCKED" in out,
+              out.strip().replace("\n", " "))
+        out, rc, _ = sb.run(f"ls /System/Volumes/Data{shlex.quote(str(ROOT))} >/dev/null 2>&1 && echo F_OK || echo F_BLOCKED; "
+                            f"ls {shlex.quote(tempfile.gettempdir())} >/dev/null 2>&1 && echo T_OK || echo T_BLOCKED; "
+                            "mkdir -p /tmp/cold_probe_dir && echo hi > /tmp/cold_probe_dir/x && cat /tmp/cold_probe_dir/x && rm -r /tmp/cold_probe_dir")
+        check("firmlinked repo path + system temp hidden; /tmp usable", "F_BLOCKED" in out and "T_BLOCKED" in out
+              and "hi" in out, out.strip().replace("\n", " "))
         out, rc, _ = sb.run("echo hi > f.txt && cat f.txt && sculta --version")
         check("writes inside scratch + shimmed sculta on PATH", "hi" in out and "sculta" in out, out.strip()[-60:])
 
@@ -1120,6 +1170,9 @@ def main() -> None:
     ap.add_argument("--tag", default=time.strftime("run_%Y%m%d_%H%M"))
     ap.add_argument("--sculta-bin", default=str(DEFAULT_SCULTA_BIN))
     ap.add_argument("--allow-no-hints", action="store_true")
+    ap.add_argument("--backend", default="openrouter", choices=["openrouter", "claude-code"],
+                    help="claude-code: run each episode as a headless `claude -p` session on the local login")
+    ap.add_argument("--effort", default=None, help="claude-code backend: CLAUDE_CODE_EFFORT_LEVEL (default: model default)")
     ap.add_argument("--max-cost", type=float, default=25.0, help="stop launching episodes once this many USD are spent")
     ap.add_argument("--with-oracles", action="store_true", help="self-test: also grade every oracle Sculta script (slow)")
     args = ap.parse_args()
