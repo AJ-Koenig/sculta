@@ -216,6 +216,11 @@ def sandbox_profile(writable: Sequence[Path], readable: Sequence[Path], hidden: 
         return " ".join(out)
 
     hide = ["/Users", *hidden, tempfile.gettempdir(), "/private/tmp/claude-501"]
+    ancestors = sorted({str(a) for w in list(writable) + list(write_only) for a in Path(os.path.realpath(w)).parents
+                        if str(a) != "/"})
+
+    def lit(ps: Sequence[str]) -> str:
+        return " ".join(f'(literal "{p}") (literal "/System/Volumes/Data{p}")' for p in ps)
     own_w = list(writable) + list(write_only)
     return (
         "(version 1)\n(allow default)\n(deny network*)\n(allow network* (local unix))\n"
@@ -227,6 +232,9 @@ def sandbox_profile(writable: Sequence[Path], readable: Sequence[Path], hidden: 
         f"(deny file-read* {sp(hide)})\n"
         f"(allow file-read* {sp(list(writable) + list(readable))})\n"
         f"(allow file-read-metadata {sp(write_only)})\n"
+        # `mkdir -p <own dir>` walks the (hidden) ancestors: it needs EEXIST from mkdir and a stat() that says
+        # "directory". They all exist, so create-on-exactly-these-paths creates nothing; stat lists nothing.
+        f"(allow file-write-create file-read-metadata {lit(ancestors)})\n"
     )
 
 
@@ -1037,9 +1045,12 @@ def self_test(sculta_bin: Path, with_oracles: bool = False) -> int:
               out.strip().replace("\n", " "))
         out, rc, _ = sb.run(f"ls /System/Volumes/Data{shlex.quote(str(ROOT))} >/dev/null 2>&1 && echo F_OK || echo F_BLOCKED; "
                             f"ls {shlex.quote(tempfile.gettempdir())} >/dev/null 2>&1 && echo T_OK || echo T_BLOCKED; "
-                            "mkdir -p /tmp/cold_probe_dir && echo hi > /tmp/cold_probe_dir/x && cat /tmp/cold_probe_dir/x && rm -r /tmp/cold_probe_dir")
-        check("firmlinked repo path + system temp hidden; /tmp usable", "F_BLOCKED" in out and "T_BLOCKED" in out
-              and "hi" in out, out.strip().replace("\n", " "))
+                            "mkdir -p /tmp/cold_probe_dir && echo hi > /tmp/cold_probe_dir/x && cat /tmp/cold_probe_dir/x && rm -r /tmp/cold_probe_dir; "
+                            "mkdir -p \"$PWD\" && mkdir -p \"$PWD/sub/dir\" && echo MK_OK; "
+                            "mkdir \"$(dirname \"$PWD\")/evil\" 2>/dev/null && echo EVIL_OK || echo EVIL_BLOCKED")
+        check("firmlinked repo path + system temp hidden; /tmp usable; mkdir -p of own dir works", "F_BLOCKED" in out
+              and "T_BLOCKED" in out and "hi" in out and "MK_OK" in out and "EVIL_BLOCKED" in out,
+              out.strip().replace("\n", " "))
         out, rc, _ = sb.run("echo hi > f.txt && cat f.txt && sculta --version")
         check("writes inside scratch + shimmed sculta on PATH", "hi" in out and "sculta" in out, out.strip()[-60:])
 
