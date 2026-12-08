@@ -63,20 +63,22 @@ def attach_sandbox(root: Path, arm: str, calls_seen: int) -> ecs.Sandbox:
 def hook_main(kind: str) -> None:
     root = Path(os.environ["COLD_EP"])
     data = json.loads(sys.stdin.read() or "{}")
-    if kind == "pre":
-        cmd = (data.get("tool_input") or {}).get("command", "")
-        sb = attach_sandbox(root, os.environ["COLD_ARM"], 0)
-        envs = " ".join(f"{k}={shlex.quote(v)}" for k, v in sb.env().items())
-        wrapped = (f"/usr/bin/env -i {envs} /usr/bin/sandbox-exec -f {shlex.quote(str(sb.profile))} "
-                   f"/bin/bash -c {shlex.quote(cmd)} < /dev/null")
-        with locked_state(root) as st:
-            st["commands"].append({"id": data.get("tool_use_id"), "command": cmd, "t": time.time()})
-        print(json.dumps({"hookSpecificOutput": {
-            "hookEventName": "PreToolUse", "permissionDecision": "allow",
-            "updatedInput": {**(data.get("tool_input") or {}), "command": wrapped}}}))
-        return
+    if kind == "pre":  # normally served by the standalone hooks/pre script (see write_settings)
+        raise SystemExit("pre hook is the standalone script written by write_settings()")
 
     if kind == "post":
+        tid = data.get("tool_use_id") or ""
+        wrapped_log = root / "log" / "wrapped.log"
+        wrapped = wrapped_log.exists() and tid and tid in wrapped_log.read_text().split()
+        if not wrapped:
+            # The PreToolUse rewrite did not apply, so this command ran outside the sandbox. Void the episode;
+            # it is re-run on resume. (Claude Code runs with an empty PATH, so such a command finds no tools.)
+            with locked_state(root) as st:
+                st["end_reason"] = st["end_reason"] or "unsandboxed_command"
+                st["end_tool_id"] = st.get("end_tool_id") or tid
+                st["unsandboxed"].append({"id": tid, "command": (data.get("tool_input") or {}).get("command", "")})
+            (root / "ended").touch()
+            return
         with locked_state(root) as st:
             prop = PROP_BY_ID[st["prop"]]
             sb = attach_sandbox(root, st["arm"], st["calls_seen"])
@@ -92,9 +94,13 @@ def hook_main(kind: str) -> None:
                 st["end_reason"] = "attempt_cap"
             elif st["tool_calls"] >= ecs.MAX_TOOL_CALLS:
                 st["end_reason"] = "tool_call_cap"
+            if st["end_reason"] and not st.get("end_tool_id"):
+                st["end_tool_id"] = data.get("tool_use_id")
             end = st["end_reason"]
         if end:
-            print(json.dumps({"continue": False, "stopReason": f"benchmark episode over: {end}"}))
+            # `continue: false` does not stop a -p session, so the runner kills it when this marker appears,
+            # and PreToolUse refuses any command in between.
+            (root / "ended").touch()
         return
 
     if kind == "stop":
@@ -104,6 +110,7 @@ def hook_main(kind: str) -> None:
             if not st["attempts"]:
                 if st["nudges"] >= ecs.MAX_NUDGES:
                     st["end_reason"] = "never_built"
+                    (root / "ended").touch()
                     return
                 st["nudges"] += 1
                 fb = "Nothing has been built yet: write the script and run the build command with the bash tool."
@@ -114,6 +121,7 @@ def hook_main(kind: str) -> None:
                 st["feedback"] += 1
                 if st["feedback"] > ecs.MAX_ATTEMPTS:
                     st["end_reason"] = "feedback_cap"
+                    (root / "ended").touch()
                     return
             st["feedback_log"].append({"t": time.time(), "content": fb})
         print(json.dumps({"decision": "block", "reason": fb}))
@@ -152,13 +160,35 @@ def write_settings(root: Path) -> Path:
     # neutral launcher inside the (unreadable) episode root rather than a path into the repo.
     launcher = root / "hooks" / "grader"
     launcher.parent.mkdir(exist_ok=True)
+    # PreToolUse: stdlib only, no lock, no harness imports, so it cannot be starved by a grading PostToolUse
+    # (a 30 s hook timeout makes Claude Code run the ORIGINAL command). Each wrapped command first records its
+    # tool_use_id in log/wrapped.log; PostToolUse voids the episode if the id is missing.
+    sb = attach_sandbox(root, json.loads((root / "state.json").read_text())["arm"], 0)
+    envs = " ".join(f"{k}={shlex.quote(v)}" for k, v in sb.env().items())
+    pre = root / "hooks" / "pre"
+    pre.write_text(
+        f"#!{sys.executable} -S\nimport json, shlex, sys\n"
+        "import os\n"
+        f"if os.path.exists({str(root / 'ended')!r}):\n"
+        "    print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny',"
+        " 'permissionDecisionReason': 'The task is finished.'}}))\n"
+        "    sys.exit(0)\n"
+        "d = json.loads(sys.stdin.read() or '{}')\n"
+        "ti = d.get('tool_input') or {}\n"
+        "tid = str(d.get('tool_use_id') or 'none')\n"
+        f"mark = '/bin/echo ' + shlex.quote(tid) + ' >> ' + {shlex.quote(str(root / 'log' / 'wrapped.log'))!r} + '; '\n"
+        f"cmd = mark + {('/usr/bin/env -i ' + envs + ' /usr/bin/sandbox-exec -f ' + shlex.quote(str(sb.profile)) + ' /bin/bash -c ')!r}"
+        " + shlex.quote(ti.get('command', '')) + ' < /dev/null'\n"
+        "print(json.dumps({'hookSpecificOutput': {'hookEventName': 'PreToolUse', 'permissionDecision': 'allow',"
+        " 'updatedInput': dict(ti, command=cmd)}}))\n")
+    pre.chmod(0o755)
     launcher.write_text(f"#!{sys.executable}\nimport sys\nsys.path.insert(0, {str(BENCH)!r})\n"
                         "import cold_start_claude\ncold_start_claude.hook_main(sys.argv[1])\n")
     launcher.chmod(0o755)
     hook = str(launcher)
     settings = {
         "hooks": {
-            "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": f"{hook} pre", "timeout": 30}]}],
+            "PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": str(pre), "timeout": 60}]}],
             "PostToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": f"{hook} post", "timeout": 180}]}],
             "Stop": [{"hooks": [{"type": "command", "command": f"{hook} stop", "timeout": 30}]}],
         },
@@ -169,8 +199,9 @@ def write_settings(root: Path) -> Path:
     return p
 
 
-def parse_stream(lines: List[str]) -> Dict[str, Any]:
-    """Collapse stream-json events into per-call usage, tool calls/results and the final result record."""
+def parse_stream(lines: List[str], end_tool_id: Optional[str] = None) -> Dict[str, Any]:
+    """Collapse stream-json events into per-call usage, tool calls/results and the final result record.
+    With `end_tool_id`, everything after that tool's result is dropped: the episode was over there."""
     calls: Dict[str, Dict[str, Any]] = {}
     order: List[str] = []
     tool_uses: Dict[str, str] = {}
@@ -205,6 +236,9 @@ def parse_stream(lines: List[str]) -> Dict[str, Any]:
                     if isinstance(content, list):
                         content = "\n".join(x.get("text", "") for x in content if isinstance(x, dict))
                     tool_results.append((c.get("tool_use_id"), str(content or "")))
+                    if end_tool_id and c.get("tool_use_id") == end_tool_id:
+                        return {"calls": [calls[m] for m in order], "tool_uses": tool_uses,
+                                "tool_results": tool_results, "events": events, "result": result, "cut": True}
         elif t == "result":
             result = e
     return {"calls": [calls[m] for m in order], "tool_uses": tool_uses, "tool_results": tool_results,
@@ -219,24 +253,44 @@ def run_episode_claude(client: ClaudeCodeClient, arm: str, prop: Prop, rep: int,
     (root / "state.json").write_text(json.dumps({
         "arm": arm, "prop": prop.id, "sculta_bin": str(sculta_bin), "attempts": [], "calls_seen": 0,
         "tool_calls": 0, "nudges": 0, "feedback": 0, "end_reason": "", "commands": [], "feedback_log": [],
-        "attempt_tool_ids": {},
+        "attempt_tool_ids": {}, "unsandboxed": [],
     }))
     settings = write_settings(root)
     prompt = ecs.user_prompt(arm, prop)
     ep.messages = [{"role": "system", "content": ecs.SYSTEM_PROMPT}, {"role": "user", "content": prompt}]
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE_CODE_", "CLAUDECODE", "ANTHROPIC_"))}
-    env.update(COLD_EP=str(root), COLD_ARM=arm)
+    empty_bin = root / "nobin"
+    empty_bin.mkdir(exist_ok=True)
+    (empty_bin / "security").symlink_to("/usr/bin/security")  # Claude Code reads its login via `security`
+    # Near-empty PATH: if a PreToolUse rewrite ever fails to apply, the raw command finds no cat/curl/sculta/
+    # blender by name; PostToolUse then voids the episode (see hook_main).
+    env.update(COLD_EP=str(root), COLD_ARM=arm, PATH=str(empty_bin), SHELL="/bin/bash")
     if client.effort:
         env["CLAUDE_CODE_EFFORT_LEVEL"] = client.effort
-    try:
-        p = subprocess.run(claude_cmd(client.model, prompt, settings), cwd=root / "work", env=env,
-                           capture_output=True, text=True, timeout=1800, stdin=subprocess.DEVNULL)
-        out_lines, stderr = p.stdout.splitlines(), p.stderr
-    except subprocess.TimeoutExpired as e:
-        out_lines = (e.stdout.decode() if isinstance(e.stdout, bytes) else (e.stdout or "")).splitlines()
-        stderr = "episode timed out after 1800s"
-    parsed = parse_stream(out_lines)
+    out_f, err_f = root / "stream.jsonl", root / "stderr.txt"
+    with open(out_f, "w") as fo, open(err_f, "w") as fe:
+        proc = subprocess.Popen(claude_cmd(client.model, prompt, settings), cwd=root / "work", env=env,
+                                stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, text=True)
+        t0, killed = time.time(), ""
+        while proc.poll() is None:
+            if (root / "ended").exists():
+                time.sleep(0.5)
+                killed = "episode over"
+                break
+            if time.time() - t0 > 1800:
+                killed = "episode timed out after 1800s"
+                break
+            time.sleep(0.25)
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+    stderr = err_f.read_text() + (f"\n[harness] {killed}" if killed else "")
     st = json.loads((root / "state.json").read_text())
+    parsed = parse_stream(out_f.read_text().splitlines(), st.get("end_tool_id"))
 
     for c in parsed["calls"]:
         u = c["usage"] or {}
@@ -265,10 +319,13 @@ def run_episode_claude(client: ClaudeCodeClient, arm: str, prop: Prop, rep: int,
     ep.nudges = st["nudges"]
     ep.attempts = st["attempts"]
     res = parsed["result"]
-    if not res or res.get("is_error") or (ep.api_calls and not ep.prompt_tokens):
+    if (not res and not parsed.get("cut") and not st["end_reason"]) or res.get("is_error") or \
+            (ep.api_calls and not ep.prompt_tokens):
         err_text = (res.get("result") if res else "") or stderr[-500:]
         if not ep.attempts:
             ep.api_error = f"claude -p failed: {str(err_text)[:300]}"
+    if st.get("unsandboxed"):
+        ep.api_error = f"unsandboxed command (PreToolUse rewrite did not apply): {st['unsandboxed'][0]['command'][:200]}"
     ep.end_reason = st["end_reason"] or ("api_error" if ep.api_error else
                                          ("max_turns" if res.get("subtype") == "error_max_turns" else "agent_stopped"))
     ep.tool_log.append({"type": "result", "result": res, "stderr": stderr[-2000:]})
