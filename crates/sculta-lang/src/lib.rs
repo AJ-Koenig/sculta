@@ -7,6 +7,7 @@
 
 pub mod compact;
 pub mod pipeline;
+mod repair;
 
 use sculta_core::{Observation, Scene, SceneError};
 use std::fmt;
@@ -109,7 +110,42 @@ pub fn eval_script_with_unit(
 }
 
 /// Typed variant of [`eval_script_with_unit`] using `Scene::with_transaction`.
+///
+/// When a Sculta-Pipe script fails, the error gains a verified `; fix: <corrected line>`
+/// (see `repair`). Scripts that evaluate today are unaffected: repair runs only on failure.
 pub fn eval_script_with_unit_typed(
+    scene: &mut Scene,
+    dialect: Dialect,
+    src: &str,
+    unit: Option<sculta_core::Unit>,
+) -> Result<Observation, LangError> {
+    match eval_script_core(scene, dialect, src, unit) {
+        Err(LangError::Message(msg)) if dialect == Dialect::Pipe => {
+            // The failed transaction already rolled `scene` back to its pre-eval state.
+            let base = scene.clone();
+            #[cfg(not(target_arch = "wasm32"))]
+            let started = Instant::now();
+            Err(LangError::Message(repair::annotate(src, msg, |patched| {
+                // Verification re-runs the script; heavy scripts keep the plain error.
+                #[cfg(not(target_arch = "wasm32"))]
+                if started.elapsed() > REPAIR_TIME_BUDGET {
+                    return Err("repair budget spent".to_string());
+                }
+                let mut scratch = base.clone();
+                eval_script_core(&mut scratch, dialect, patched, unit)
+                    .map(|_| ())
+                    .map_err(|e| e.to_string())
+            })))
+        }
+        other => other,
+    }
+}
+
+/// Wall-clock cap on verifying fixes for one failed eval.
+#[cfg(not(target_arch = "wasm32"))]
+const REPAIR_TIME_BUDGET: std::time::Duration = std::time::Duration::from_millis(400);
+
+fn eval_script_core(
     scene: &mut Scene,
     dialect: Dialect,
     src: &str,

@@ -9,6 +9,7 @@ Authoritative specification for Sculta's two modeling dialects, semantic selecto
 - **Export target**: The last assigned or modified part exports by default unless a specific `part` or multi-part `scene` export/render (`scene: true` / `--scene` for `.glb`, `.blend`, `.obj`, `.3mf`, `.stl`, `.step`, `.png`, or `.svg`) is requested.
 - **Variables & scope**: Scalar variables persist across stateful `eval` calls (such as MCP sessions) and roll back with `tx`. Mesh variables prefixed with `_` (for example `_tmp = ...`) stay local to the script and do not pollute `scene.parts` or `scene: true` exports. Use `del("name")` to delete a named part from `scene.parts`.
 - **Transactional rollback**: Every `eval_script` call pushes an undo snapshot before execution and restores geometry, scalar variables, and `Scene.unit` if any statement fails or violates strict invariants.
+- **Error fixes**: When a `Sculta-Pipe` script fails, the error ends with `; fix: <corrected line>`. Several fixed lines appear as `; fix line N: ...`, and an error that still remains further down appears as `; next: ...`. Fixes cover common foreign idioms, such as method chaining (`box(...).cut(...)`), mesh `+`/`-`, OpenSCAD `cube`/`difference`/`$fn`/`center=true`/vector arguments, `fillet`/`chamfer`, named colours, and misspelt names or keywords. A fix is shown only if the patched script evaluates past that line on a scratch copy of the scene, so the grammar is unchanged and working scripts behave as before. When nothing verifies, the error may end with `; hint: ...` instead.
 
 ## Dialects
 

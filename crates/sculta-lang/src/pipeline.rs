@@ -579,6 +579,12 @@ const PIPE_OP_NAMES: &[&str] = &[
 
 /// " — did you mean 'x'?" for the closest known name, plus the full list of accepted names.
 fn unknown_name_hint(name: &str, known: &[&str]) -> String {
+    // Meaning beats spelling: `cube` is one edit from `tube`, but it means `box`.
+    match crate::repair::synonym(name) {
+        Some(crate::repair::Synonym::Rename(k)) => return format!(" (did you mean '{k}'?); accepted: {}", known.join(", ")),
+        Some(crate::repair::Synonym::Hint(h)) => return format!(" ({h})"),
+        None => {}
+    }
     let lower = name.to_lowercase();
     let best = known.iter().map(|k| (edit_distance(&lower, k), *k)).min();
     let suggestion = match best {

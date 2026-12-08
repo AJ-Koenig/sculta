@@ -252,12 +252,17 @@ fn valid_mirror_and_align_axes_act_on_that_axis() {
 }
 
 #[test]
-fn pipe_unknown_names_get_a_suggestion_and_the_accepted_list() {
+fn pipe_unknown_names_get_a_suggestion_and_a_verified_fix() {
+    // A verified fix replaces the full accepted-name list.
     let e = pipe_err("p = bx(1,1,1)");
-    assert!(e.contains("unknown function 'bx'") && e.contains("did you mean 'box'") && e.contains("accepted:"), "{e}");
+    assert!(e.contains("unknown function 'bx'") && e.contains("did you mean 'box'") && e.ends_with("; fix: p = box(1,1,1)"), "{e}");
+    assert!(!e.contains("accepted:"), "{e}");
     let e = pipe_err("p = box(1,1,1) | bevell(all, 0.1)");
     assert!(e.contains("unknown pipeline op 'bevell'") && e.contains("did you mean 'bevel'"), "{e}");
-    assert!(e.contains("accepted:") && e.contains("bevel") && e.lines().count() == 1, "{e}");
+    assert!(e.ends_with("; fix: p = box(1,1,1) | bevel(all, 0.1)") && e.lines().count() == 1, "{e}");
+    // With no close name and no verified fix, the accepted list is still the guide.
+    let e = pipe_err("p = zzqx(1,1,1)");
+    assert!(e.contains("unknown function 'zzqx'") && e.contains("accepted:") && !e.contains("fix:"), "{e}");
     let e = pipe_err("p = box(1,1,1, foo=3)");
     assert!(e.contains("box()") && e.contains("unknown keyword argument 'foo'") && e.contains("valid:"), "{e}");
     let e = pipe_err("p = box(\"a\",1,1)");
