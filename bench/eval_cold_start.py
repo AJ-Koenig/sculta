@@ -137,6 +137,12 @@ if argv and argv[0] == "eval":
             continue
         pos.append(a)
     src = pos[-1] if pos else "-"
+    rec["src"] = src
+    rec["help"] = any(a in ("--help", "-h", "help") for a in argv[1:])
+    try:
+        rec["deliverable"] = open("model.sculta", encoding="utf-8", errors="replace").read()
+    except OSError:
+        rec["deliverable"] = None
     if src == "-":
         stdin_data = sys.stdin.read()
         rec["script"] = stdin_data
@@ -169,6 +175,7 @@ rec = {{"t": time.time(), "argv": argv, "cwd": os.getcwd(), "kind": "other"}}
 for i, a in enumerate(argv):
     if a in ("--python", "-P") and i + 1 < len(argv):
         rec["kind"] = "build"
+        rec["pyfile"] = argv[i + 1]
         try:
             rec["script"] = open(argv[i + 1], encoding="utf-8", errors="replace").read()
         except OSError as e:
@@ -328,43 +335,56 @@ def grade_sculta_script(script: str, sculta_bin: Path, out_glb: Path, cwd: Path)
     return ok, (p.stdout if ok else (p.stderr or p.stdout)).strip()
 
 
+def is_build(rec: Dict[str, Any], arm: str) -> bool:
+    """A build runs the deliverable named in the prompt. Exploratory runs (other files, --help, probes) are
+    free apart from their tokens, for both arms."""
+    if arm == "sculta":
+        if rec.get("kind") != "eval" or rec.get("help") or not rec.get("script"):
+            return False
+        src = rec.get("src") or "-"
+        if src != "-":
+            return os.path.basename(src) == "model.sculta"
+        return rec.get("deliverable") is not None and rec["script"].strip() == rec["deliverable"].strip()
+    if rec.get("kind") != "build":
+        return False
+    return bool(rec.get("glb")) or os.path.basename(rec.get("pyfile") or "") == "model.py"
+
+
 def collect_attempts(sb: Sandbox, prop: Prop, sculta_bin: Path, start_index: int) -> List[Dict[str, Any]]:
-    """Turn new shim log records into graded build attempts (one per `sculta eval` / `blender --python`)."""
-    attempts = []
-    for rec in sb.new_calls():
-        idx = start_index + len(attempts) + 1
-        if sb.arm == "sculta":
-            if rec.get("kind") != "eval":
-                continue
-            script = rec.get("script") or ""
-            exec_ok = rec.get("rc") == 0
-            glb = sb.log / f"attempt_{idx}.glb"
-            grade_ok, grade_diag = grade_sculta_script(script, sculta_bin, glb, sb.work) if script else (False, "")
-            grade = grade_glb(glb if grade_ok else None, prop)
-        else:
-            if rec.get("kind") != "build":
-                continue
-            script = rec.get("script") or ""
-            glb = Path(rec["glb"]) if rec.get("glb") else None
-            exec_ok = rec.get("rc") == 0 and glb is not None
-            grade_diag = ""
-            grade = grade_glb(glb, prop)
-        stderr = rec.get("stderr") or ""
-        stdout = rec.get("stdout") or ""
-        attempts.append({
-            "index": idx,
-            "argv": rec.get("argv"),
-            "script": script,
-            "rc": rec.get("rc"),
-            "stdout": stdout,
-            "stderr": stderr,
-            "exec_ok": exec_ok,
-            "grade_diag": grade_diag,
-            "grade": grade,
-            "passed": grade["passed"],
-            "fix_hints": extract_fix_hints(stderr + "\n" + stdout) if sb.arm == "sculta" else [],
-        })
-    return attempts
+    """Turn the shim records of ONE bash call into at most one graded build: the last run of the deliverable
+    in that call (agents often run it twice in one command, e.g. once plain and once with --out)."""
+    builds = [r for r in sb.new_calls() if is_build(r, sb.arm)]
+    if not builds:
+        return []
+    rec = builds[-1]
+    idx = start_index + 1
+    script = rec.get("script") or ""
+    if sb.arm == "sculta":
+        exec_ok = rec.get("rc") == 0
+        glb = sb.log / f"attempt_{idx}.glb"
+        grade_ok, grade_diag = grade_sculta_script(script, sculta_bin, glb, sb.work)
+        grade = grade_glb(glb if grade_ok else None, prop)
+    else:
+        glb = Path(rec["glb"]) if rec.get("glb") else None
+        exec_ok = rec.get("rc") == 0 and glb is not None
+        grade_diag = ""
+        grade = grade_glb(glb, prop)
+    stderr = rec.get("stderr") or ""
+    stdout = rec.get("stdout") or ""
+    return [{
+        "index": idx,
+        "argv": rec.get("argv"),
+        "runs_in_call": len(builds),
+        "script": script,
+        "rc": rec.get("rc"),
+        "stdout": stdout,
+        "stderr": stderr,
+        "exec_ok": exec_ok,
+        "grade_diag": grade_diag,
+        "grade": grade,
+        "passed": grade["passed"],
+        "fix_hints": extract_fix_hints(stderr + "\n" + stdout) if sb.arm == "sculta" else [],
+    }]
 
 
 # ----------------------------------------------------------------------------- idiom + doc classification
@@ -1075,6 +1095,18 @@ def self_test(sculta_bin: Path, with_oracles: bool = False) -> int:
             check("geometry failure + DONE -> grader feedback, then pass at build 3",
                   row["passed_attempt"] == 3 and any(t["type"] == "grader_feedback" for t in ep.tool_log),
                   row["end_reason"])
+
+        # c2) exploration is free: --help, a scratch file and stdin that is not model.sculta are not builds;
+        #     two runs of model.sculta in one bash call are one build
+        c = ScriptedClient("mock/explore", [
+            ["sculta eval --help", _heredoc("t.sculta", "b = box(1,1,1)") + "sculta eval --strict t.sculta",
+             "echo 'c = cyl(1,1)' | sculta eval --strict"],
+            [_heredoc("model.sculta", good) + "sculta eval --strict < model.sculta && sculta eval --strict --out m.glb model.sculta"],
+        ])
+        ep = run_episode(c, "sculta", flange, 0, sculta_bin, BLENDER_BIN, scratch)
+        row = summarize(ep)
+        check("exploration not graded; double run in one call = 1 build", row["attempts"] == 1 and row["first_try_pass"]
+              and ep.attempts[0]["runs_in_call"] == 2, json.dumps({k: row[k] for k in ("attempts", "end_reason")}))
 
         # d) never builds -> nudged twice then stops
         c = ScriptedClient("mock/idle", ["I would use a box.", "Still thinking.", "DONE"])
