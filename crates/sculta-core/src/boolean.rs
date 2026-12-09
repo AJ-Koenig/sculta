@@ -1370,7 +1370,10 @@ struct LocalPatch {
 impl LocalPatch {
     /// `a`/`b` in working (possibly normalized) coordinates. `None` when localizing cannot pay
     /// off (small A, B touching most of A) or cannot be done exactly (duplicate seam positions).
-    fn select(a: &PolyMesh, b: &PolyMesh) -> Option<Self> {
+    /// `wide` takes every face around a touched face's vertices instead of only those across its
+    /// edges, so no seam vertex is a corner of a face that B splits: the retry when cleanup next
+    /// to the narrow seam needed to move a frozen vertex.
+    fn select(a: &PolyMesh, b: &PolyMesh, wide: bool) -> Option<Self> {
         let nf = a.faces.len();
         if nf < LOCAL_MIN_A_FACES || b.faces.is_empty() {
             return None;
@@ -1432,7 +1435,14 @@ impl LocalPatch {
         touched_e.sort_unstable();
         touched_e.dedup();
         for (fi, f) in a.faces.iter().enumerate() {
-            if in_patch[fi] || f.verts.iter().filter(|&&v| touched_v[v]).count() < 2 {
+            if in_patch[fi] {
+                continue;
+            }
+            if wide {
+                in_patch[fi] = f.verts.iter().any(|&v| touched_v[v]);
+                continue;
+            }
+            if f.verts.iter().filter(|&&v| touched_v[v]).count() < 2 {
                 continue;
             }
             let n = f.verts.len();
@@ -1756,6 +1766,11 @@ fn assemble_clean_mesh(
         let saved = m.clone();
         simplify_coplanar_mesh(&mut m, fz);
         unfold_coplanar_slivers(&mut m);
+        if !fz.keys.is_empty() {
+            // Localized rebuilds only: a whole-mesh boolean keeps its established triangulation,
+            // which later operators (bevel, selectors) are tuned against.
+            delaunay_flip_coplanar(&mut m);
+        }
         if count_bad_or_unoriented_edges(&m, fz) > 0 {
             m = saved;
         }
@@ -2091,6 +2106,115 @@ fn unfold_coplanar_slivers(mesh: &mut PolyMesh) {
             break;
         }
     }
+}
+
+/// Delaunay edge flips between coplanar triangles of one planar region (same material, tag and
+/// analytic surface). Vertex positions never move and the two triangles of a flip cover exactly
+/// the same convex quad, so geometry and volume are unchanged; only long slivers left by fan
+/// triangulation and coplanar collapses become compact triangles. Compact triangles keep later
+/// booleans local: their bounding boxes no longer span the part, so fewer of them reach the next
+/// tool's window, its BVH queries and the self-intersection certificate.
+fn delaunay_flip_coplanar(mesh: &mut PolyMesh) {
+    let nf = mesh.faces.len();
+    if nf < 4 {
+        return;
+    }
+    for _pass in 0..6 {
+        let mut edge_inc: Vec<(u64, u32, u8)> = Vec::with_capacity(nf * 3);
+        for (fi, f) in mesh.faces.iter().enumerate() {
+            if f.verts.len() != 3 {
+                continue;
+            }
+            for ei in 0..3 {
+                let (u, v) = (f.verts[ei], f.verts[(ei + 1) % 3]);
+                if u != v {
+                    let (lo, hi) = if u < v { (u as u64, v as u64) } else { (v as u64, u as u64) };
+                    edge_inc.push(((lo << 32) | hi, fi as u32, ei as u8));
+                }
+            }
+        }
+        edge_inc.sort_unstable();
+        let has_edge = |u: usize, v: usize| -> bool {
+            let (lo, hi) = if u < v { (u as u64, v as u64) } else { (v as u64, u as u64) };
+            edge_inc.binary_search_by_key(&((lo << 32) | hi), |&(k, _, _)| k).is_ok()
+        };
+        let mut touched = vec![false; nf];
+        let mut added: Vec<u64> = Vec::new();
+        let mut flips = 0usize;
+        let mut i = 0;
+        while i < edge_inc.len() {
+            let ek = edge_inc[i].0;
+            let mut j = i + 1;
+            while j < edge_inc.len() && edge_inc[j].0 == ek {
+                j += 1;
+            }
+            if j - i == 2 {
+                let (f1, e1) = (edge_inc[i].1 as usize, edge_inc[i].2 as usize);
+                let (f2, e2) = (edge_inc[i + 1].1 as usize, edge_inc[i + 1].2 as usize);
+                let (fa, fb) = (&mesh.faces[f1], &mesh.faces[f2]);
+                if !touched[f1]
+                    && !touched[f2]
+                    && fa.mat_id == fb.mat_id
+                    && fa.op_id == fb.op_id
+                    && fa.surface == fb.surface
+                    && fa.lineage == fb.lineage
+                {
+                    let (a, b, c) = (fa.verts[e1], fa.verts[(e1 + 1) % 3], fa.verts[(e1 + 2) % 3]);
+                    let (a2, b2, d) = (fb.verts[e2], fb.verts[(e2 + 1) % 3], fb.verts[(e2 + 2) % 3]);
+                    if a2 == b && b2 == a && c != d && c != a && c != b && d != a && d != b {
+                        let (pa, pb, pc, pd) = (mesh.verts[a], mesh.verts[b], mesh.verts[c], mesh.verts[d]);
+                        if flip_improves_coplanar(pa, pb, pc, pd) && !has_edge(c, d) {
+                            let (lo, hi) = if c < d { (c as u64, d as u64) } else { (d as u64, c as u64) };
+                            let new_ek = (lo << 32) | hi;
+                            if !added.contains(&new_ek) {
+                                mesh.faces[f1].verts = SmallVec::from_slice(&[a, d, c]);
+                                mesh.faces[f2].verts = SmallVec::from_slice(&[d, b, c]);
+                                touched[f1] = true;
+                                touched[f2] = true;
+                                added.push(new_ek);
+                                flips += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            i = j;
+        }
+        if flips == 0 {
+            break;
+        }
+    }
+}
+
+/// Whether triangles `(a, b, c)` and `(b, a, d)` lie in one plane, form a strictly convex quad,
+/// and `d` lies inside the circumcircle of `(a, b, c)` (opposite angles summing past pi), so that
+/// the diagonal `(c, d)` gives the better-shaped pair.
+fn flip_improves_coplanar(pa: Vec3, pb: Vec3, pc: Vec3, pd: Vec3) -> bool {
+    let n1 = (pb - pa).cross(pc - pa);
+    let n2 = (pa - pb).cross(pd - pb);
+    let (l1, l2) = (n1.len(), n2.len());
+    let scale = (pb - pa).len().max((pc - pa).len()).max((pd - pa).len());
+    if l1 <= 1e-14 * scale * scale || l2 <= 1e-14 * scale * scale {
+        return false;
+    }
+    let n = n1 / l1;
+    // Coplanar to round-off, with the same facing.
+    if n.dot(n2 / l2) < 1.0 - 1e-12 || (pd - pa).dot(n).abs() > 1e-10 * scale.max(1.0) {
+        return false;
+    }
+    // Strictly convex quad: both new triangles keep the facing with real area.
+    let t1 = (pd - pa).cross(pc - pa);
+    let t2 = (pb - pd).cross(pc - pd);
+    let min_area = 1e-9 * (l1 + l2);
+    if t1.dot(n) <= min_area || t2.dot(n) <= min_area {
+        return false;
+    }
+    // Delaunay: flip when the angles at c and d sum to more than pi.
+    let angle = |p: Vec3, q: Vec3, r: Vec3| -> f64 {
+        let (u, v) = (q - p, r - p);
+        u.cross(v).len().atan2(u.dot(v))
+    };
+    angle(pc, pa, pb) + angle(pd, pb, pa) > std::f64::consts::PI + 1e-9
 }
 
 /// Strictly manifold-preserving, zero-error coplanar & collinear-ridge half-edge collapse.
@@ -2466,7 +2590,12 @@ fn canonical_tri(a: usize, b: usize, c: usize) -> ([usize; 3], i32) {
 
 /// Fast single-pass packed-u64 boundary edge & vertex extraction (zero HashMaps).
 fn collect_bad_edges_and_verts(mesh: &PolyMesh, fz: &Frozen) -> (Vec<u64>, Vec<usize>, Vec<bool>) {
-    let fmask = fz.mask(&mesh.verts);
+    let edges = sorted_undirected_edges(mesh);
+    bad_edges_of_sorted(mesh, fz, &edges)
+}
+
+/// Every face edge `(lo << 32) | hi`, once per face side, sorted.
+fn sorted_undirected_edges(mesh: &PolyMesh) -> Vec<u64> {
     let mut edges: Vec<u64> = Vec::with_capacity(mesh.faces.len() * 3);
     for f in &mesh.faces {
         let n = f.verts.len();
@@ -2480,6 +2609,13 @@ fn collect_bad_edges_and_verts(mesh: &PolyMesh, fz: &Frozen) -> (Vec<u64>, Vec<u
         }
     }
     sort_edge_keys(&mut edges, 32);
+    edges
+}
+
+/// Bad edges (not used exactly twice, seam edges excepted), their vertices sorted, and a vertex
+/// mask, from the output of [`sorted_undirected_edges`].
+fn bad_edges_of_sorted(mesh: &PolyMesh, fz: &Frozen, edges: &[u64]) -> (Vec<u64>, Vec<usize>, Vec<bool>) {
+    let fmask = fz.mask(&mesh.verts);
     let mut bad_edges: Vec<u64> = Vec::new();
     let mut bad_verts: Vec<usize> = Vec::new();
     let mut bad_mask = vec![false; mesh.verts.len()];
@@ -2627,27 +2763,19 @@ fn eliminate_t_junctions(mesh: &mut PolyMesh, seg_tol: f64, fz: &Frozen) {
         if mesh.faces.len() >= max_faces {
             return;
         }
-        let (bad_edges, bverts, bad_mask) = collect_bad_edges_and_verts(mesh, fz);
+        let all_undir = sorted_undirected_edges(mesh);
+        let (bad_edges, bverts, bad_mask) = bad_edges_of_sorted(mesh, fz, &all_undir);
         if bverts.is_empty() {
             return;
         }
         // Build sorted list of saturated undirected edges (`count >= 2`) so we never split an
         // edge at an acute-fan vertex whose sub-edges or interior spokes are already manifold
         // (while still allowing legitimate splits that close/cancel `count == 1` boundary slivers).
-        let mut all_undir: Vec<u64> = Vec::with_capacity(mesh.faces.len() * 3);
-        for f in &mesh.faces {
-            let n = f.verts.len();
-            for i in 0..n {
-                let u = f.verts[i];
-                let v = f.verts[(i + 1) % n];
-                if u != v {
-                    let (lo, hi) = if u < v { (u as u64, v as u64) } else { (v as u64, u as u64) };
-                    all_undir.push((lo << 32) | hi);
-                }
-            }
-        }
-        sort_edge_keys(&mut all_undir, 32);
-        let mut sat_edges: Vec<u64> = Vec::with_capacity(all_undir.len() / 2);
+        // Saturated undirected edges as a per-vertex adjacency (`lo -> [hi]`, CSR): `all_undir` is
+        // sorted by `(lo, hi)`, so each `lo` owns one short run and a lookup scans only it.
+        let n_v = mesh.verts.len();
+        let mut sat_start: Vec<u32> = vec![0; n_v + 1];
+        let mut sat_hi: Vec<u32> = Vec::with_capacity(all_undir.len() / 2);
         {
             let mut idx = 0;
             while idx < all_undir.len() {
@@ -2657,14 +2785,21 @@ fn eliminate_t_junctions(mesh: &mut PolyMesh, seg_tol: f64, fz: &Frozen) {
                     end += 1;
                 }
                 if end - idx >= 2 {
-                    sat_edges.push(ek);
+                    let lo = (ek >> 32) as usize;
+                    if lo < n_v {
+                        sat_start[lo + 1] += 1;
+                        sat_hi.push(ek as u32);
+                    }
                 }
                 idx = end;
             }
+            for k in 0..n_v {
+                sat_start[k + 1] += sat_start[k];
+            }
         }
         let is_sat = |u: usize, v: usize| -> bool {
-            let (lo, hi) = if u < v { (u as u64, v as u64) } else { (v as u64, u as u64) };
-            sat_edges.binary_search(&((lo << 32) | hi)).is_ok()
+            let (lo, hi) = if u < v { (u, v) } else { (v, u) };
+            lo < n_v && sat_hi[sat_start[lo] as usize..sat_start[lo + 1] as usize].contains(&(hi as u32))
         };
         let mut pass_new_dir: HashSet<u64> = HashSet::new();
         let bvh_all = if bverts.len() > 16 {
@@ -2823,17 +2958,17 @@ fn eliminate_t_junctions(mesh: &mut PolyMesh, seg_tol: f64, fz: &Frozen) {
                     if bv == tri[0] || bv == tri[1] || bv == tri[2] {
                         continue;
                     }
-                    // Never split `[a, b, c]` at `bv` if interior diagonal `(bv, c)` is already
-                    // saturated (`count >= 2`): emitting two more faces on `(bv, c)` guarantees NM.
-                    if is_sat(bv, c_id) {
-                        continue;
-                    }
                     let q = mesh.verts[bv];
                     if q.x < e_min.x || q.x > e_max.x || q.y < e_min.y || q.y > e_max.y || q.z < e_min.z || q.z > e_max.z {
                         continue;
                     }
                     // Reject vertices already within snap distance of edge endpoints (prevents sliver cascades!)
                     if (q - a).len_sq() <= end_tol_sq || (q - b).len_sq() <= end_tol_sq {
+                        continue;
+                    }
+                    // Never split `[a, b, c]` at `bv` if interior diagonal `(bv, c)` is already
+                    // saturated (`count >= 2`): emitting two more faces on `(bv, c)` guarantees NM.
+                    if is_sat(bv, c_id) {
                         continue;
                     }
                     let t = (q - a).dot(ab) / ab_len_sq;
@@ -3726,8 +3861,8 @@ fn boolean_op_unchecked(
     let to_world = |p: Vec3| if needs_norm { p * scale + center } else { p };
     let norm = needs_norm.then_some((scale, center));
     let try_local = !matches!(op, BoolOp::Intersect);
-    let local_attempt = |tool: &PolyMesh| -> Option<(PolyMesh, Provenance)> {
-        let lp = LocalPatch::select(a_ref, tool)?;
+    let local_attempt_with = |tool: &PolyMesh, wide: bool| -> Option<(PolyMesh, Provenance)> {
+        let lp = LocalPatch::select(a_ref, tool, wide)?;
         let mut prep = PreparedCsgA::with_faces(a_ref, tool, Some(&lp));
         let (m, bad) = prep.run(tool, op, tag_str.as_deref(), op_id);
         if bad != 0 || prep.bvh_a.needed_fallback.load(std::sync::atomic::Ordering::Relaxed) {
@@ -3735,6 +3870,9 @@ fn boolean_op_unchecked(
         }
         let kept = lp.keep.len();
         lp.splice(a, m, to_world, op_id).map(|r| (r, Provenance { kept_prefix: kept, rebuilt_from: lp.patch }))
+    };
+    let local_attempt = |tool: &PolyMesh| -> Option<(PolyMesh, Provenance)> {
+        local_attempt_with(tool, false).or_else(|| local_attempt_with(tool, true))
     };
     if try_local {
         if let Some(res) = local_attempt(b_ref) {
@@ -4574,6 +4712,13 @@ fn si_pair_overlaps(vi: [usize; 3], ti: &Tri, vj: [usize; 3], tj: &Tri) -> bool 
         || vi[1] == vj[0] || vi[1] == vj[1] || vi[1] == vj[2]
         || vi[2] == vj[0] || vi[2] == vj[1] || vi[2] == vj[2]
     {
+        return false;
+    }
+    // `tris_overlap_3d`'s own first test (`tj` strictly on one side of `ti`'s plane, at scale 1):
+    // both this and the weld skip below answer "no overlap", so testing it first only saves time.
+    let plane_eps = 1e-7;
+    let d = [ti.normal.dot(tj.v[0]) - ti.w, ti.normal.dot(tj.v[1]) - ti.w, ti.normal.dot(tj.v[2]) - ti.w];
+    if (d[0] > plane_eps && d[1] > plane_eps && d[2] > plane_eps) || (d[0] < -plane_eps && d[1] < -plane_eps && d[2] < -plane_eps) {
         return false;
     }
     let weld_sq = (1e-5_f64).powi(2);

@@ -1102,13 +1102,14 @@ impl PolyMesh {
     }
 
     pub fn tag_histogram(&self) -> BTreeMap<String, usize> {
-        let mut map = BTreeMap::new();
+        // Borrowed keys while counting: one owned `String` per distinct tag, not one per face.
+        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for f in &self.faces {
             for t in &f.tags {
-                *map.entry(t.to_string()).or_insert(0) += 1;
+                *counts.entry(t.as_str()).or_insert(0) += 1;
             }
         }
-        map
+        counts.into_iter().map(|(t, c)| (t.to_string(), c)).collect()
     }
 }
 
