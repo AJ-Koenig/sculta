@@ -1,6 +1,6 @@
 # Sculta
 
-**A ~1.7 MB native / ~0.8 MB WASM pure-Rust headless 3D polyhedral modeling engine built for AI agents — CLI, WASM, and MCP server.**
+**A ~2.5–3.4 MB native / ~1.3–1.5 MB WASM pure-Rust headless 3D polyhedral modeling engine built for AI agents — CLI, WASM, and MCP server.** ([measured](docs/benchmarks.md))
 
 <p align="center">
   <img src="assets/readme_hero.png" alt="Sculta — Pure-Rust Rewrite of Headless Blender for AI Agents" width="100%" />
@@ -10,12 +10,12 @@ Sculta replaces headless Blender's 3D mesh modeling, boolean, and studio-preview
 
 | Metric | Stock Headless Blender 5.3 (`bpy`) | **Sculta** | Improvement |
 |---|---:|---:|---:|
-| **Cold-Start Eval + GLB Export** | 1,306.8 ms | **15.3 ms** 8-model suite (`3.9 ms` batch flange) | **~77×–89× faster** |
+| **Eval + GLB Export** | 1,306.8 ms (cold start) | **15.3 ms** 8-model suite, in-process (`3.9 ms` batch flange) ([not re-verified](docs/benchmarks.md#speed)) | **~77×–89× faster** |
 | **Completion Tokens (12-model avg)** | 294,661 total | **84,551 total** | **3.49× fewer** (up to **15.5×**) |
 | **Pass Rate (12 models / 9 labs)** | 79.1% (`bpy`) | **95.5% – 100%** | **+16.4 pp** |
-| **Binary / Install Footprint** | 953 MB | **~1.7–1.8 MB** native (**~0.8–0.99 MB** WASM) | **~530× smaller** |
-| **Peak Memory RSS** | 223 MB | **~6–14 MB** (`6.1 MB` macOS / `13.5 MB` Linux) | **~16×–36× less RAM** |
-| **MCP Tool Schema Budget** | — | **900 `o200k` tokens** (4 tools, Native = WASM) | Fused 1-turn `eval+out[]` |
+| **Binary / Install Footprint** | 953 MB | **~2.5–3.4 MB** native (**~1.3–1.5 MB** WASM) ([measured](docs/benchmarks.md#results)) | **~280×–380× smaller** |
+| **Peak Memory RSS** | 223 MB | **~6–14 MB** (`~6–10 MB` macOS arm64 [measured](docs/benchmarks.md#results) / `13.5 MB` Linux) | **~16×–37× less RAM** |
+| **MCP Tool Schema Budget** | — | **~1,060 `o200k` tokens** (4 tools, [measured](docs/benchmarks.md#results)) | Fused 1-turn `eval+out[]` |
 
 ---
 
@@ -24,7 +24,7 @@ Sculta replaces headless Blender's 3D mesh modeling, boolean, and studio-preview
 - **Declarative `Sculta-Pipe` Language:** Chain primitives and ops cleanly (`box | bevel | shell | cut`) with semantic selectors (`vertical`, `top_rim`, `bottom_rim`, `outer_rim`, `top`, `sides`)—zero fragile integer vertex indices.
 - **Fast, Watertight Pure-Rust Kernel:** Double-precision polyhedral mesh kernel (watertight manifold polygons/triangles), BVH-localized booleans with automatic batch chunking & fallback for multi-hole patterns, Link-Condition coplanar mesh simplification, ring-preserving bevels, shell/solidify, crease-aware Catmull-Clark subsurf, `pipe`, `loft` (`segs` 8..128), helical `thread`, `sweep`, `text3d`, and `pattern_linear`/`pattern_radial`.
 - **Spatial Constraints, Feature Queries & Deterministic Craftsmanship Lint:** Relational placement (`| on(base)`, `| align(axis, min|center|max, val)`), BVH-accelerated 3D `clearance(a, b)`, 2D `section(part, z)` loop/area queries, deterministic `features(part)` geometric fact extraction (planes, bores/bosses, symmetry, `min`/`p01`/`med` wall thickness — cached lazily per part and available via `sculta inspect <mesh>` or MCP `inspect(part=...)`), Euler genus (`g`) diagnostics, and `sculta lint` / `--critique` / MCP `inspect({ lint: true })` (zero-ML-weight craftsmanship checks + pairwise assembly contact graph: `INTERSECTING`, `CONTACT`, `NEAR_GAP`, `DISJOINT`; emits 0 extra tokens on clean builds).
-- **Zero-GPU Rendering & Blueprints:** Built-in 4-view (`quad`) or single-view (`front|back|right|left|top|iso`) studio PNG renderer with branchless SSAO-lite + depth silhouettes + L1-streaming pure-Rust Deflate compression (`~20–75 KB` PNG in ~2.8 ms), plus dimensioned 1200×900 vector SVG technical blueprints (`sculta draw`).
+- **Zero-GPU Rendering & Blueprints:** Built-in 4-view (`quad`) or single-view (`front|back|right|left|top|iso`) studio PNG renderer with branchless SSAO-lite + depth silhouettes + L1-streaming pure-Rust Deflate compression (`~15–130 KB` PNG; ~2.8 ms in-process render, [not re-verified](docs/benchmarks.md#speed)), plus dimensioned 1200×900 vector SVG technical blueprints (`sculta draw`).
 - **Geometry Import, Decimation & Export:** Pure-Rust `.glb` (glTF 2.0 Y-up geometry, node transforms, and PBR factors — see [what survives a `.glb` round trip](docs/reference/language-and-formats.md#what-survives-a-glb-import--export-round-trip)), `.obj`, and `.stl` importers (`load("item.glb")`), topology-preserving QEM mesh decimation (`| decimate(0.5)`), native `.glb` (PBR factors + generated LSCM UVs via `unwrap()`), analytic B-Rep ISO 10303-21 `.step` AP214 (lifts `PLANE`, `CYLINDRICAL_SURFACE`, `CONICAL_SURFACE`, `SPHERICAL_SURFACE`, and `TOROIDAL_SURFACE` with exact `LINE`/`CIRCLE`/`ELLIPSE`/C¹ `B_SPLINE_CURVE` edges, verified against OpenCASCADE 8.0, with automatic watertight planar-facet fallback for deformed/imported meshes), `.3mf`, `.stl`, `.obj`, `.svg`, `.png`, and export-only `.blend` (via optional local Blender bridge; see the [format matrix](docs/reference/language-and-formats.md#export-and-import-formats)). Declare your model unit with `units("mm")` (or `sculta eval --unit mm`; default metres) and `.3mf`/`.step` carry it, `.glb` is scaled to metres.
 - **Optional Headless Server (`sculta-server`):** Separate opt-in HTTP/1.1 worker crate (`cargo build --release -p sculta-server`, compact static binary, `< 5 MB` scratch `Dockerfile`) with zero impact on the core `sculta` CLI, `sculta-mcp`, or `sculta` npm/WASM bundle.
 
@@ -44,7 +44,7 @@ section(flange, 0.0)
 EOF
 ```
 
-### Option 2 — Build Native Rust Binary (~1.7–1.8 MB)
+### Option 2 — Build Native Rust Binary (~3.4 MB; ~2.5 MB with `--profile static-release`)
 
 ```bash
 git clone https://github.com/wrong-nebula/sculta.git
@@ -88,7 +88,7 @@ Available engines include Sculta for geometry and CAD export, [Hullyeah](https:/
 
 ### MCP Server Setup (`sculta-mcp` / `npx -p sculta-3d sculta-mcp`)
 
-Add Sculta's MCP server (4 tools: `eval`, `inspect`, `tx`, `export` — **900 `o200k` tokens** total, with fused `eval(out=[])`, batched `export(paths=[])`, named `view`, `inspect(part/lint)`, delta-first `observe()`, staleness `sync:`, and opt-in `--log` JSONL session journaling across native & WASM) to any MCP client:
+Add Sculta's MCP server (4 tools: `eval`, `inspect`, `tx`, `export` — **~1,060 `o200k` tokens** total ([measured](docs/benchmarks.md)), with fused `eval(out=[])`, batched `export(paths=[])`, named `view`, `inspect(part/lint)`, delta-first `observe()`, staleness `sync:`, and opt-in `--log` JSONL session journaling across native & WASM) to any MCP client:
 
 ```json
 {
@@ -103,11 +103,11 @@ Add Sculta's MCP server (4 tools: `eval`, `inspect`, `tx`, `export` — **900 `o
 
 Or invoke directly from any shell-capable agent:
 ```bash
-sculta spec                                                # ~485-token language reference
+sculta spec                                                # ~640-token language reference
 sculta eval --strict --critique --out out.glb script.sculta # transactional eval + 0-tok clean critique
 sculta inspect part.stl                                    # invariants + compiled CAD facts (planes, bores, wall thickness)
 sculta lint --json script.sculta                            # Layer A geometric lint + contact graph
-sculta render --out preview.png script.sculta               # 4-view studio PNG (~2.8 ms, zero GPU)
+sculta render --out preview.png script.sculta               # 4-view studio PNG (zero GPU)
 sculta draw --out blueprint.svg script.sculta               # dimensioned vector engineering blueprint
 ```
 
@@ -137,7 +137,7 @@ const png = await renderPng(`flange = box(4, 2, 0.4) | cut(cyl(0.5, 1))`, 512);
 
 ## Where Sculta Runs (Edge, Cloud, Agent VMs & Air-Gapped Sandboxes)
 
-Because `wasm/sculta.wasm` is a **~0.8 MB zero-import WebAssembly module** (zero WASI, zero top-level `node:*` imports) and the static Linux builds are **~1.3 MB LTO `musl` binaries** (no GPU, ~6–14 MB RAM), Sculta runs almost anywhere:
+Because `wasm/sculta.wasm` is a **~1.5 MB zero-import WebAssembly module** ([measured](docs/benchmarks.md)) (zero WASI, zero top-level `node:*` imports) and the static Linux builds are small LTO `musl` binaries (earlier quoted at ~1.3 MB, [not re-measured](docs/benchmarks.md#not-reproduced-by-this-script); no GPU, ~6–14 MB RAM), Sculta runs almost anywhere:
 
 | Environment | Providers / Runtimes | How to Run |
 |---|---|---|
@@ -212,6 +212,8 @@ Start from the [**Documentation Hub (`docs/README.md`)**](docs/README.md) or jum
 
 ## Benchmarks
 
+> **Reproduce the size, token and speed numbers yourself:** `bench/reproduce.sh` builds from source, measures the published npm package, and writes a results JSON. Method, results and caveats: [`docs/benchmarks.md`](docs/benchmarks.md).
+
 All models were evaluated head-to-head on stock headless **Blender 5.3.0 (`bpy`)** vs **Sculta (`Sculta-Pipe`)** across 6 cross-category exact-dimension tasks (`flange_plate`, `pipe_tee`, `beveled_enclosure`, `hex_nut`, `subdiv_mug`, `pedestal_bowl`), verified independently with `trimesh` + `scipy` (Chamfer distance, Hausdorff-99, Generalized Winding Number Volumetric IoU, watertight/0-non-manifold checks, and 16-layer planar sliceability).
 
 <p align="center">
@@ -273,6 +275,8 @@ Verified across **100 diverse 3D models & assemblies** spanning `um`/`mm`/`cm`/`
 | **8-Model CSG Kernel Suite (`perf_bench`, 5-run median)** | 24.11 ms | **15.25 ms** | **1.58× faster** (`subdiv_mug` **2.45×**) |
 | **512×512 4-View Studio Render (`render_512px`)** | 4.67 ms | **2.81 ms** | **1.66× faster** (`-39.8%`) |
 | **Layer A `sculta lint` (28-model Track D suite)** | — | **0% FPR · 100% Recall** | **0 extra tokens** on clean `--critique` |
+
+Speed rows here come from earlier runs on the author's machine; [`bench/reproduce.sh`](bench/reproduce.sh) re-measures them but could not confirm or refute them on a quiet host yet ([details](docs/benchmarks.md#speed)). Size and token figures elsewhere in this README are re-measured by the same script ([results](docs/benchmarks.md#results)).
 
 Full logs and methodology: [`docs/EXTENDED_BENCHMARK_REPORT.md`](docs/EXTENDED_BENCHMARK_REPORT.md) · [`docs/VERIFICATION_REPORT.md`](docs/VERIFICATION_REPORT.md) · [`bench/results/stress_matrix_100.json`](bench/results/stress_matrix_100.json).
 

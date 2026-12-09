@@ -13,6 +13,7 @@ Independent geometric verification, LLM benchmark harnesses, and archived evalua
 
 | Script | Purpose |
 |---|---|
+| `reproduce.sh` / `reproduce.py` | One-command reproduction of the size, token and speed claims (source build + published npm package, pinned `tiktoken`). Writes `results/reproduce/<os>-<arch>.json`. See [`docs/benchmarks.md`](../docs/benchmarks.md). |
 | `verify.py` | Independent mesh verifier (`trimesh` + `scipy` Chamfer, Hausdorff-99, Generalized Winding Number IoU, watertight/non-manifold checks, 16-layer slicing, Blender import check). |
 | `tasks.py` | Canonical 12-task exact-dimension benchmark definitions and Blender reference generators (`ref_meshes/*.glb`). |
 | `gate_verify.py` | End-to-end automated verification gate across all 12 canonical geometries, MCP token budget, binary footprint, and fuzz suite. |

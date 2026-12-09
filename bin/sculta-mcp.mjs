@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * sculta-mcp — Compact stdio JSON-RPC 2.0 MCP server (4 tools, ~1,000 o200k tokens).
+ * sculta-mcp — Compact stdio JSON-RPC 2.0 MCP server (4 tools, ~1,050 o200k tokens; see docs/benchmarks.md).
  * Powered by Sculta's bundled pure-Rust WebAssembly engine (zero external dependencies).
  * Full parity with native `sculta-mcp`: fused `eval(out=[...])`, batched `export(paths=[...])`,
  * named `view`, single-part `inspect(part=...)`, staleness tracking, and `--log`/`SCULTA_MCP_LOG`.

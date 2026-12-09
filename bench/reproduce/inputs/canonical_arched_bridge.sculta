@@ -1,0 +1,1 @@
+p = box(4, 1.2, 1.6, z0=0) | bevel(top_rim, 0.1, 2) | cut(cyl(1.1, 2, axis=y))

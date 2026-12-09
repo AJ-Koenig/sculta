@@ -1,0 +1,1 @@
+p = cyl(1.0, 0.8, segs=6) | bevel(outer_rim, 0.1, 1) | cut(cyl(0.5, 1.2))

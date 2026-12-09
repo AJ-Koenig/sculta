@@ -1,0 +1,1 @@
+p = cyl(0.6, 4, segs=28, axis=x) | add(cyl(0.5, 2, segs=28, z0=0)) | cut(cyl(0.4, 4.4, segs=28, axis=x)) | cut(cyl(0.32, 2.4, segs=28, z0=0))

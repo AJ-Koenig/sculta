@@ -1,0 +1,1 @@
+p = cyl(0.6, 1.4, z0=0) | add(arc_tube(center=(0.55,0,0.70), rx=0.42, rz=0.35, start=-90, end=90, r=0.08)) | cut(cyl(0.48, 1.4, z0=0.14))

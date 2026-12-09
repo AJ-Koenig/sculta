@@ -8,7 +8,7 @@ A quick look at what works today, what's up next, and where to jump in. See [`CO
 - **`Sculta-Pipe` & strict safety:** semantic selectors, relational placement (`on`, `align`), `clearance()` / `section()` queries, transactional rollback, strict-by-default manifold checks, and GBNF grammar.
 - **Zero-GPU visuals & I/O:** ~4 ms 4-view studio PNG renderer, vector SVG blueprints, `.glb`/`.obj`/`.stl` import, and `.glb`/`.step`/`.3mf`/`.stl`/`.obj`/`.svg`/`.blend` export.
 - **3D Printing Addon (`sculta-print` Tier 1):** Opt-in workspace crate (`crates/sculta-print`, excluded from `default-members` — `0 bytes` core impact) with 18 printer profiles, 9 materials, 6 heat-set insert specs, 9 pure-Rust DFM checks, 4-view DFM heatmap PNGs, auto-orientation, Deflate AMS/MMU `.3mf` + mm `.step` export, opt-in `--mcp` server, offline research RAG KB (`research/`), and a 222-test E2E suite (`tests/e2e/`).
-- **Distribution:** ~1.7–1.8 MB native CLI/MCP, ~0.8 MB WASM npm package (`sculta-3d`), and opt-in `sculta-server`.
+- **Distribution:** ~2.5–3.4 MB native CLI/MCP, ~1.3–1.5 MB WASM npm package ([measured](docs/benchmarks.md)) (`sculta-3d`), and opt-in `sculta-server`.
 
 ## Up Next
 

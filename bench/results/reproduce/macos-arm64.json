@@ -1,0 +1,1327 @@
+{
+  "schema": 1,
+  "env": {
+    "os": "Darwin",
+    "os_release": "24.6.0",
+    "os_version": "Darwin Kernel Version 24.6.0: Mon Jul 14 11:30:34 PDT 2025; root:xnu-11417.140.69~1/RELEASE_ARM64_T8103",
+    "machine": "arm64",
+    "cpu": "Apple M1",
+    "cpu_count": 8,
+    "python": "3.13.1",
+    "tiktoken": "0.11.0",
+    "encoding": "o200k_base",
+    "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25)\nbinary: rustc\ncommit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf\ncommit-date: 2026-11-25\nhost: aarch64-apple-darwin\nrelease: 1.100.1\nLLVM version: 23.1.5",
+    "cargo": "cargo 1.100.1 (3acc79c0c 2026-11-05)",
+    "node": "v22.22.1",
+    "npm": "10.9.4",
+    "git_commit": "ef4024e5ae314b951fd5aa147f6e85c9084e0f64",
+    "git_dirty_tracked_files": true,
+    "workspace_version": "0.4.6",
+    "npm_package": "sculta-3d@0.4.6",
+    "ci": false,
+    "github_runner": null,
+    "utc": "2026-12-09T07:50:49Z",
+    "loadavg_start": [
+      47.69,
+      54.06,
+      57.98
+    ],
+    "cpu_idle_pct_before_timing": 0.0,
+    "loadavg_end": [
+      48.65,
+      53.12,
+      57.11
+    ],
+    "cpu_idle_pct_after_timing": 0.21,
+    "load_1min_samples_during_timing": [
+      46.16,
+      46.16,
+      46.16,
+      46.16,
+      46.16,
+      47.42,
+      47.42,
+      47.42,
+      47.42,
+      50.27,
+      50.27,
+      50.27,
+      50.27,
+      51.77,
+      51.77,
+      51.77,
+      51.77,
+      51.77,
+      52.31,
+      55.79,
+      55.71,
+      53.03,
+      49.05
+    ],
+    "host_overloaded_during_timing": true
+  },
+  "config": {
+    "n": 30,
+    "warmup": 3,
+    "perf_runs": 5
+  },
+  "build": {
+    "release": {
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "--release"
+      ],
+      "seconds": 0.1
+    },
+    "static-release": {
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "--profile",
+        "static-release",
+        "-p",
+        "sculta-cli",
+        "-p",
+        "sculta-mcp"
+      ],
+      "seconds": 0.1
+    },
+    "perf_bench": {
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "--release",
+        "-p",
+        "sculta-core",
+        "--example",
+        "perf_bench"
+      ],
+      "seconds": 0.1
+    },
+    "wasm-release": {
+      "argv": [
+        "cargo",
+        "build",
+        "--locked",
+        "--profile",
+        "wasm-release",
+        "--target",
+        "wasm32-unknown-unknown",
+        "-p",
+        "sculta-wasm"
+      ],
+      "ok": true
+    }
+  },
+  "sizes": {
+    "native": {
+      "release": {
+        "sculta": {
+          "path": "target/release/sculta",
+          "bytes": 3398272,
+          "MB": 3.398,
+          "MiB": 3.241,
+          "gzip9_bytes": 1433721,
+          "gzip9_MB": 1.434,
+          "sha256": "bf721cbdd9c1825290ffae9f645c1015888e42dd6ae27806b72318033c53d41b"
+        },
+        "sculta-mcp": {
+          "path": "target/release/sculta-mcp",
+          "bytes": 3386096,
+          "MB": 3.386,
+          "MiB": 3.229,
+          "gzip9_bytes": 1434658,
+          "gzip9_MB": 1.435,
+          "sha256": "04102c34b1aeb65df51d47815d73db09e753b5eab6ed3ed4ffb6726178d46dd3"
+        }
+      },
+      "static-release": {
+        "sculta": {
+          "path": "target/static-release/sculta",
+          "bytes": 2488880,
+          "MB": 2.489,
+          "MiB": 2.374,
+          "gzip9_bytes": 1273073,
+          "gzip9_MB": 1.273,
+          "sha256": "7ffbe8298e6853bf7bdf386152ee228c1d61e9dd07d45823c0b22b9fc44859be"
+        },
+        "sculta-mcp": {
+          "path": "target/static-release/sculta-mcp",
+          "bytes": 2439360,
+          "MB": 2.439,
+          "MiB": 2.326,
+          "gzip9_bytes": 1248247,
+          "gzip9_MB": 1.248,
+          "sha256": "b28ce4cf8533a485efc199f4241b12257f638ff878841a70c68d3519dbb89e27"
+        }
+      }
+    },
+    "wasm": {
+      "committed": {
+        "path": "wasm/sculta.wasm",
+        "bytes": 1464632,
+        "MB": 1.465,
+        "MiB": 1.397,
+        "gzip9_bytes": 544229,
+        "gzip9_MB": 0.544,
+        "sha256": "32df788e26c5d80265e053b8aa1a116013338a000cbfda0a80972ba85debe719"
+      },
+      "source_build_no_wasm_opt": {
+        "path": "target/wasm32-unknown-unknown/wasm-release/sculta_wasm.wasm",
+        "bytes": 1513077,
+        "MB": 1.513,
+        "MiB": 1.443,
+        "gzip9_bytes": 563071,
+        "gzip9_MB": 0.563,
+        "sha256": "706564345350c5462616c14e23c08a6096bdf00ca7af7a9bcb2b3fe397bcaef2"
+      },
+      "wasm_opt": null
+    }
+  },
+  "npm": {
+    "package": "sculta-3d@0.4.6",
+    "integrity": "sha512-RX7CRVzm3YJAaUkHTI7aRFLA+DwK/mBAJDiuO6fm9vUTT/U7Yosb4D7TSc0BLl2ytF/lDrQ+Mni5nTBeM0BETw==",
+    "tarball_bytes": 634947,
+    "tarball_MB": 0.635,
+    "unpacked_bytes": 1586416,
+    "unpacked_MB": 1.586,
+    "files": 36,
+    "wasm": {
+      "path": "sculta-3d@0.4.6/wasm/sculta.wasm",
+      "bytes": 1303392,
+      "MB": 1.303,
+      "MiB": 1.243,
+      "gzip9_bytes": 528662,
+      "gzip9_MB": 0.529,
+      "sha256": "ecc2059dc9b40a2a5a0be4de0147a12227dbd45405714ecfccac6bb23f4513d3"
+    },
+    "wasm_identical_to_committed": false
+  },
+  "tokens": {
+    "mcp_native": {
+      "tools": [
+        "eval",
+        "inspect",
+        "tx",
+        "export"
+      ],
+      "tools_list_response": 1064,
+      "tools_array_compact": 1048,
+      "tools_array_pydefault": 1149,
+      "tools_array_canonical": 1048,
+      "tools_canonical_sha256": "7a365c7a7a4f8cc2a320ed7be9af9fbad61449fe9c3027b0aac23e85544f4bba",
+      "response_bytes": 3260,
+      "response_sha256": "d1b4d5ad99be95991e859735780cc5847d79500e673dd1cee09dcc99654565d0"
+    },
+    "mcp_wasm_repo": {
+      "tools": [
+        "eval",
+        "inspect",
+        "tx",
+        "export"
+      ],
+      "tools_list_response": 1052,
+      "tools_array_compact": 1036,
+      "tools_array_pydefault": 1148,
+      "tools_array_canonical": 1039,
+      "tools_canonical_sha256": "4d4c2d312b2905a3aab8e5c10de81f0ec79ddf5ef0cad35435f669f835f0a0e7",
+      "response_bytes": 3238,
+      "response_sha256": "de3a78ad422745e6c6cbfc551a75d3f004b6c34f24be911dc05346e59d51717f"
+    },
+    "mcp_wasm_npm": {
+      "tools": [
+        "eval",
+        "inspect",
+        "tx",
+        "export"
+      ],
+      "tools_list_response": 1024,
+      "tools_array_compact": 1008,
+      "tools_array_pydefault": 1120,
+      "tools_array_canonical": 1011,
+      "tools_canonical_sha256": "bf63958211478ef195ceca45379ca9bbbabc2ce1d044ae5550d881b5fed35d7b",
+      "response_bytes": 3161,
+      "response_sha256": "5ba72d10dfe9b82d5e190114aed6f9b1e9f868c58e90903deb01e4b343102cfb"
+    },
+    "mcp_parity_delta": 9,
+    "mcp_parity_raw_delta": 12,
+    "mcp_parity_identical_schema": false,
+    "spec": 636,
+    "spec_bytes": 1636,
+    "spec_wasm_repo": 627,
+    "spec_topics": {
+      "deform": 183,
+      "curves": 169,
+      "uv": 222,
+      "remesh": 141,
+      "scene": 412
+    },
+    "eval_diagnostic_flange": 182,
+    "eval_diagnostic_flange_text": "OK [17.83ms] parts=1\n- flange: V=330 F=676 WT=ok NM=0 B=0 g=5 vol=2.576 bbox=[-2.00,-1.00,-0.20]..[2.00,1.00,0.20] size=[4.00,2.00,0.40]\n  tags: back(2) bottom(174) front(2) left(2) right(2) side(320) top(174)\ndiff: +flange (vol=2.576)\nquery: section(flange, z=0.000): loops=6 area=6.4393 perim=21.4096 xy=[-2.000,-1.000]..[2.000,1.000] size=[4.000,2.000]\n",
+    "mcp_eval_flange": 182,
+    "mcp_eval_flange_text": "OK [140.98ms] parts=1\n- flange: V=330 F=676 WT=ok NM=0 B=0 g=5 vol=2.576 bbox=[-2.00,-1.00,-0.20]..[2.00,1.00,0.20] size=[4.00,2.00,0.40]\n  tags: back(2) bottom(174) front(2) left(2) right(2) side(320) top(174)\ndiff: +flange (vol=2.576)\nquery: section(flange, z=0.000): loops=6 area=6.4393 perim=21.4096 xy=[-2.000,-1.000]..[2.000,1.000] size=[4.000,2.000]"
+  },
+  "png_sizes": {
+    "quad512_kb": [
+      22.2,
+      35.7,
+      21.8,
+      129.0,
+      22.1,
+      32.7,
+      20.7,
+      119.5,
+      66.9,
+      21.4,
+      32.3,
+      51.2,
+      16.1
+    ],
+    "by_input_kb": {
+      "flange": 22.2,
+      "canonical_arched_bridge": 35.7,
+      "canonical_beveled_enclosure": 21.8,
+      "canonical_chess_pawn": 129.0,
+      "canonical_flange_plate": 22.1,
+      "canonical_hex_nut": 32.7,
+      "canonical_l_bracket": 20.7,
+      "canonical_pedestal_bowl": 119.5,
+      "canonical_pipe_tee": 66.9,
+      "canonical_slotted_block": 21.4,
+      "canonical_stepped_shaft": 32.3,
+      "canonical_subdiv_mug": 51.2,
+      "canonical_table_frame": 16.1
+    },
+    "min_kb": 16.1,
+    "max_kb": 129.0
+  },
+  "rss": {
+    "eval_glb_flange_mb": 8.09,
+    "agents_example_full_mb": 9.06
+  },
+  "timing": {
+    "cli": {
+      "process_floor_version": {
+        "n": 30,
+        "median": 8.361,
+        "p90": 10.49,
+        "min": 5.013,
+        "max": 24.413,
+        "mean": 8.758,
+        "median_ms": 8.361,
+        "p90_ms": 10.49,
+        "cpu_ms": {
+          "n": 30,
+          "median": 4.203,
+          "p90": 5.409,
+          "min": 2.686,
+          "max": 6.258,
+          "mean": 4.218
+        },
+        "argv": [
+          "sculta",
+          "--version"
+        ]
+      },
+      "eval_only_flange": {
+        "n": 30,
+        "median": 22.665,
+        "p90": 30.678,
+        "min": 15.869,
+        "max": 38.501,
+        "mean": 24.077,
+        "median_ms": 22.665,
+        "p90_ms": 30.678,
+        "cpu_ms": {
+          "n": 30,
+          "median": 16.299,
+          "p90": 19.516,
+          "min": 11.329,
+          "max": 21.952,
+          "mean": 16.212
+        },
+        "argv": [
+          "sculta",
+          "eval",
+          "--strict",
+          "flange.sculta"
+        ]
+      },
+      "eval_glb_flange": {
+        "n": 30,
+        "median": 20.963,
+        "p90": 25.647,
+        "min": 15.559,
+        "max": 31.227,
+        "mean": 21.174,
+        "median_ms": 20.963,
+        "p90_ms": 25.647,
+        "cpu_ms": {
+          "n": 30,
+          "median": 15.562,
+          "p90": 20.357,
+          "min": 11.631,
+          "max": 21.564,
+          "mean": 15.809
+        },
+        "argv": [
+          "sculta",
+          "eval",
+          "--strict",
+          "--out",
+          "f.glb",
+          "flange.sculta"
+        ]
+      },
+      "render_flange_quad512": {
+        "n": 30,
+        "median": 27.692,
+        "p90": 39.049,
+        "min": 21.354,
+        "max": 116.396,
+        "mean": 32.997,
+        "median_ms": 27.692,
+        "p90_ms": 39.049,
+        "cpu_ms": {
+          "n": 30,
+          "median": 20.891,
+          "p90": 23.099,
+          "min": 14.306,
+          "max": 26.466,
+          "mean": 20.357
+        },
+        "argv": [
+          "sculta",
+          "render",
+          "--out",
+          "r.png",
+          "flange.sculta"
+        ]
+      },
+      "agents_example_full": {
+        "n": 30,
+        "median": 37.352,
+        "p90": 124.28,
+        "min": 20.902,
+        "max": 634.798,
+        "mean": 75.951,
+        "median_ms": 37.352,
+        "p90_ms": 124.28,
+        "cpu_ms": {
+          "n": 30,
+          "median": 22.198,
+          "p90": 26.826,
+          "min": 16.041,
+          "max": 30.383,
+          "mean": 22.992
+        },
+        "argv": [
+          "sculta",
+          "eval",
+          "--strict",
+          "--critique",
+          "--scene",
+          "--out",
+          "part.glb",
+          "--render",
+          "preview.png",
+          "--draw",
+          "blueprint.svg",
+          "flange.sculta"
+        ]
+      },
+      "canonical12": {
+        "arched_bridge": {
+          "n": 30,
+          "median": 12.59,
+          "p90": 28.303,
+          "min": 7.216,
+          "max": 99.521,
+          "mean": 19.09,
+          "median_ms": 12.59,
+          "p90_ms": 28.303,
+          "cpu_ms": {
+            "n": 30,
+            "median": 6.63,
+            "p90": 7.966,
+            "min": 4.567,
+            "max": 8.293,
+            "mean": 6.657
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "arched_bridge.glb",
+            "canonical_arched_bridge.sculta"
+          ]
+        },
+        "beveled_enclosure": {
+          "n": 30,
+          "median": 14.427,
+          "p90": 59.03,
+          "min": 7.375,
+          "max": 90.97,
+          "mean": 23.183,
+          "median_ms": 14.427,
+          "p90_ms": 59.03,
+          "cpu_ms": {
+            "n": 30,
+            "median": 5.876,
+            "p90": 7.156,
+            "min": 4.055,
+            "max": 8.157,
+            "mean": 5.874
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "beveled_enclosure.glb",
+            "canonical_beveled_enclosure.sculta"
+          ]
+        },
+        "chess_pawn": {
+          "n": 30,
+          "median": 19.593,
+          "p90": 54.224,
+          "min": 10.51,
+          "max": 186.243,
+          "mean": 30.592,
+          "median_ms": 19.593,
+          "p90_ms": 54.224,
+          "cpu_ms": {
+            "n": 30,
+            "median": 7.646,
+            "p90": 9.69,
+            "min": 4.866,
+            "max": 10.399,
+            "mean": 7.841
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "chess_pawn.glb",
+            "canonical_chess_pawn.sculta"
+          ]
+        },
+        "flange_plate": {
+          "n": 30,
+          "median": 45.925,
+          "p90": 101.108,
+          "min": 19.074,
+          "max": 292.853,
+          "mean": 65.476,
+          "median_ms": 45.925,
+          "p90_ms": 101.108,
+          "cpu_ms": {
+            "n": 30,
+            "median": 17.543,
+            "p90": 21.49,
+            "min": 13.968,
+            "max": 22.137,
+            "mean": 17.948
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "flange_plate.glb",
+            "canonical_flange_plate.sculta"
+          ]
+        },
+        "hex_nut": {
+          "n": 30,
+          "median": 13.83,
+          "p90": 18.212,
+          "min": 7.923,
+          "max": 412.102,
+          "mean": 27.136,
+          "median_ms": 13.83,
+          "p90_ms": 18.212,
+          "cpu_ms": {
+            "n": 30,
+            "median": 7.898,
+            "p90": 9.211,
+            "min": 4.625,
+            "max": 10.45,
+            "mean": 7.747
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "hex_nut.glb",
+            "canonical_hex_nut.sculta"
+          ]
+        },
+        "l_bracket": {
+          "n": 30,
+          "median": 18.126,
+          "p90": 25.568,
+          "min": 11.24,
+          "max": 110.086,
+          "mean": 23.973,
+          "median_ms": 18.126,
+          "p90_ms": 25.568,
+          "cpu_ms": {
+            "n": 30,
+            "median": 11.319,
+            "p90": 13.381,
+            "min": 7.54,
+            "max": 13.819,
+            "mean": 10.798
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "l_bracket.glb",
+            "canonical_l_bracket.sculta"
+          ]
+        },
+        "pedestal_bowl": {
+          "n": 30,
+          "median": 28.439,
+          "p90": 128.523,
+          "min": 9.943,
+          "max": 229.49,
+          "mean": 50.568,
+          "median_ms": 28.439,
+          "p90_ms": 128.523,
+          "cpu_ms": {
+            "n": 30,
+            "median": 8.192,
+            "p90": 10.31,
+            "min": 6.195,
+            "max": 10.799,
+            "mean": 8.38
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "pedestal_bowl.glb",
+            "canonical_pedestal_bowl.sculta"
+          ]
+        },
+        "pipe_tee": {
+          "n": 30,
+          "median": 26.337,
+          "p90": 71.011,
+          "min": 12.511,
+          "max": 505.901,
+          "mean": 51.883,
+          "median_ms": 26.337,
+          "p90_ms": 71.011,
+          "cpu_ms": {
+            "n": 30,
+            "median": 13.084,
+            "p90": 16.655,
+            "min": 9.05,
+            "max": 20.066,
+            "mean": 13.504
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "pipe_tee.glb",
+            "canonical_pipe_tee.sculta"
+          ]
+        },
+        "slotted_block": {
+          "n": 30,
+          "median": 13.146,
+          "p90": 18.0,
+          "min": 8.087,
+          "max": 83.411,
+          "mean": 15.899,
+          "median_ms": 13.146,
+          "p90_ms": 18.0,
+          "cpu_ms": {
+            "n": 30,
+            "median": 6.879,
+            "p90": 9.193,
+            "min": 4.807,
+            "max": 10.634,
+            "mean": 7.075
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "slotted_block.glb",
+            "canonical_slotted_block.sculta"
+          ]
+        },
+        "stepped_shaft": {
+          "n": 30,
+          "median": 12.579,
+          "p90": 25.673,
+          "min": 7.02,
+          "max": 26.992,
+          "mean": 14.74,
+          "median_ms": 12.579,
+          "p90_ms": 25.673,
+          "cpu_ms": {
+            "n": 30,
+            "median": 6.197,
+            "p90": 9.111,
+            "min": 4.402,
+            "max": 10.383,
+            "mean": 6.617
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "stepped_shaft.glb",
+            "canonical_stepped_shaft.sculta"
+          ]
+        },
+        "subdiv_mug": {
+          "n": 30,
+          "median": 16.2,
+          "p90": 23.116,
+          "min": 9.561,
+          "max": 27.287,
+          "mean": 16.87,
+          "median_ms": 16.2,
+          "p90_ms": 23.116,
+          "cpu_ms": {
+            "n": 30,
+            "median": 10.65,
+            "p90": 13.189,
+            "min": 7.182,
+            "max": 16.762,
+            "mean": 10.504
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "subdiv_mug.glb",
+            "canonical_subdiv_mug.sculta"
+          ]
+        },
+        "table_frame": {
+          "n": 30,
+          "median": 10.947,
+          "p90": 14.79,
+          "min": 5.101,
+          "max": 17.994,
+          "mean": 10.935,
+          "median_ms": 10.947,
+          "p90_ms": 14.79,
+          "cpu_ms": {
+            "n": 30,
+            "median": 6.17,
+            "p90": 7.112,
+            "min": 3.142,
+            "max": 7.799,
+            "mean": 5.654
+          },
+          "argv": [
+            "sculta",
+            "eval",
+            "--strict",
+            "--out",
+            "table_frame.glb",
+            "canonical_table_frame.sculta"
+          ]
+        }
+      },
+      "canonical12_sum_of_medians_ms": 232.14,
+      "canonical12_per_mesh_ms": 19.34,
+      "canonical12_median_ms_each": [
+        12.59,
+        14.427,
+        19.593,
+        45.925,
+        13.83,
+        18.126,
+        28.439,
+        26.337,
+        13.146,
+        12.579,
+        16.2,
+        10.947
+      ],
+      "canonical12_cpu_sum_of_medians_ms": 108.08,
+      "canonical12_cpu_median_ms_each": [
+        6.63,
+        5.876,
+        7.646,
+        17.543,
+        7.898,
+        11.319,
+        8.192,
+        13.084,
+        6.879,
+        6.197,
+        10.65,
+        6.17
+      ],
+      "npm_wasm_eval_glb_flange": {
+        "n": 10,
+        "median": 1927.364,
+        "p90": 3086.331,
+        "min": 1007.22,
+        "max": 3641.307,
+        "mean": 2107.258,
+        "median_ms": 1927.364,
+        "p90_ms": 3086.331,
+        "cpu_ms": {
+          "n": 10,
+          "median": 451.161,
+          "p90": 487.561,
+          "min": 401.49,
+          "max": 507.158,
+          "mean": 455.216
+        },
+        "argv": [
+          "node",
+          "sculta.mjs",
+          "eval",
+          "--strict",
+          "--out",
+          "fw.glb",
+          "flange.sculta"
+        ]
+      }
+    },
+    "mcp_warm": {
+      "eval_roundtrip_ms": {
+        "n": 30,
+        "median": 105.652,
+        "p90": 191.929,
+        "min": 8.384,
+        "max": 268.103,
+        "mean": 100.825
+      },
+      "eval_reported_ms": {
+        "n": 30,
+        "median": 101.63,
+        "p90": 191.46,
+        "min": 8.05,
+        "max": 267.09,
+        "mean": 93.908
+      },
+      "export_png_quad512_roundtrip_ms": {
+        "n": 30,
+        "median": 66.468,
+        "p90": 170.066,
+        "min": 15.515,
+        "max": 212.976,
+        "mean": 88.903
+      },
+      "export_png_quad512_reported_ms": {
+        "n": 30,
+        "median": 3.735,
+        "p90": 6.27,
+        "min": 2.65,
+        "max": 8.31,
+        "mean": 4.285
+      }
+    },
+    "perf_bench": {
+      "runs": 5,
+      "note": "each run reports its own internal median (render: 10 iters + 1 warmup; pipelines: median of 3); figures here are the median across runs",
+      "render_512px_ms": {
+        "n": 5,
+        "median": 24.856,
+        "p90": 76.201,
+        "min": 7.232,
+        "max": 76.201,
+        "mean": 34.31
+      },
+      "write_glb_ms": {
+        "n": 5,
+        "median": 0.529,
+        "p90": 1.417,
+        "min": 0.494,
+        "max": 1.417,
+        "mean": 0.831
+      },
+      "total_suite_ms": {
+        "n": 5,
+        "median": 156.14,
+        "p90": 308.39,
+        "min": 41.5,
+        "max": 308.39,
+        "mean": 185.052
+      },
+      "flange_batch_5h_ms": {
+        "n": 5,
+        "median": 23.52,
+        "p90": 86.08,
+        "min": 13.42,
+        "max": 86.08,
+        "mean": 36.33
+      },
+      "flange_plate_seq_ms": {
+        "n": 5,
+        "median": 92.66,
+        "p90": 109.93,
+        "min": 8.38,
+        "max": 109.93,
+        "mean": 65.926
+      }
+    }
+  },
+  "mcp_fused": {
+    "outputs_requested": [
+      "fused.glb",
+      "fused.stl",
+      "fused.svg",
+      "fused.png"
+    ],
+    "outputs_written": [
+      "fused.glb",
+      "fused.stl",
+      "fused.svg",
+      "fused.png"
+    ],
+    "calls_needed": 1
+  },
+  "claims": [
+    {
+      "id": "native_cli_size",
+      "claim": "native `sculta` ~3.4 MB from `cargo build --release` (macOS arm64)",
+      "source": "README.md:3, README.md:16, README.md:47, AGENTS.md:3, SKILL.md:3, SKILL.md:8, llms.txt:3",
+      "metric": "sizes.native.release.sculta.bytes",
+      "unit": "MB",
+      "rule": "approx",
+      "value": 3.4,
+      "original": {
+        "text": "~1.7 MB native",
+        "rule": "approx",
+        "value": 1.7
+      },
+      "measured": 3.398,
+      "verdict": "PASS",
+      "original_verdict": "FAIL"
+    },
+    {
+      "id": "native_cli_size_stripped",
+      "claim": "native `sculta` ~2.5 MB with `--profile static-release` (LTO, stripped; macOS arm64)",
+      "source": "README.md:3, README.md:16, llms.txt:29",
+      "metric": "sizes.native.static-release.sculta.bytes",
+      "unit": "MB",
+      "rule": "approx",
+      "value": 2.5,
+      "original": {
+        "text": "~1.7-1.8 MB stripped native",
+        "rule": "range",
+        "value": [
+          1.7,
+          1.8
+        ]
+      },
+      "measured": 2.489,
+      "verdict": "PASS",
+      "original_verdict": "FAIL"
+    },
+    {
+      "id": "wasm_size",
+      "claim": "`wasm/sculta.wasm` in the repo ~1.5 MB",
+      "source": "README.md:3, README.md:16, README.md:140, AGENTS.md:3, SKILL.md:3, SKILL.md:8, llms.txt:3, package.json",
+      "metric": "sizes.wasm.committed.bytes",
+      "unit": "MB",
+      "rule": "approx",
+      "value": 1.5,
+      "original": {
+        "text": "~0.8 MB WASM",
+        "rule": "approx",
+        "value": 0.8
+      },
+      "measured": 1.465,
+      "verdict": "PASS",
+      "original_verdict": "FAIL"
+    },
+    {
+      "id": "wasm_size_npm",
+      "claim": "WASM in the published npm package ~1.3 MB",
+      "source": "README.md:3, README.md:16, docs/agent-setup.md:22",
+      "metric": "npm.wasm.bytes",
+      "unit": "MB",
+      "rule": "approx",
+      "value": 1.3,
+      "original": {
+        "text": "~0.8 MB WASM (README.md:16 allows up to 0.99 MB)",
+        "rule": "range",
+        "value": [
+          0.8,
+          0.99
+        ]
+      },
+      "measured": 1.303,
+      "verdict": "PASS",
+      "original_verdict": "FAIL"
+    },
+    {
+      "id": "mcp_tools_tokens",
+      "claim": "native MCP `tools/list` response ~1,060 o200k tokens",
+      "source": "README.md:18, README.md:91, AGENTS.md:9, SKILL.md:28, llms.txt:16, llms.txt:82, docs/how-to/connect-ai-agents.md:7, docs/explanation/architecture.md:35, docs/explanation/architecture.md:80, docs/explanation/why-sculta.md:39, docs/agent-setup.md:3, docs/reference/apis.md:13, CONTRIBUTING.md:28, bin/sculta-mcp.mjs:3",
+      "metric": "tokens.mcp_native.tools_list_response",
+      "unit": "tokens",
+      "rule": "approx",
+      "value": 1060,
+      "original": {
+        "text": "900 tokens (README, SKILL); 721/723 (llms.txt, docs); ~1,000 (AGENTS); < 800 budget (apis.md, CONTRIBUTING)",
+        "rule": "approx",
+        "value": 900
+      },
+      "measured": 1064,
+      "verdict": "PASS",
+      "original_verdict": "FAIL"
+    },
+    {
+      "id": "mcp_tools_budget_800",
+      "claim": "(former budget) MCP tool schemas `< 800` o200k tokens",
+      "source": "docs/reference/apis.md:13, docs/agent-setup.md:3, docs/explanation/architecture.md:35, CONTRIBUTING.md:28",
+      "metric": "tokens.mcp_native.tools_list_response",
+      "unit": "tokens",
+      "rule": "le",
+      "value": 800,
+      "historical": true,
+      "measured": 1064,
+      "verdict": "FAIL"
+    },
+    {
+      "id": "mcp_tools_tokens_721",
+      "claim": "(former figure) MCP `tools/list` 721 o200k tokens",
+      "source": "llms.txt:16, llms.txt:82, docs/how-to/connect-ai-agents.md:7, docs/explanation/architecture.md:80 (723)",
+      "metric": "tokens.mcp_native.tools_list_response",
+      "unit": "tokens",
+      "rule": "approx",
+      "value": 721,
+      "historical": true,
+      "measured": 1064,
+      "verdict": "FAIL"
+    },
+    {
+      "id": "mcp_tools_tokens_wasm",
+      "claim": "WASM MCP (`bin/sculta-mcp.mjs` + committed `wasm/sculta.wasm`) `tools/list` ~1,050 o200k tokens",
+      "source": "README.md:18",
+      "metric": "tokens.mcp_wasm_repo.tools_list_response",
+      "unit": "tokens",
+      "rule": "approx",
+      "value": 1050,
+      "original": {
+        "text": "Native = WASM",
+        "rule": "approx",
+        "value": 900
+      },
+      "measured": 1052,
+      "verdict": "PASS",
+      "original_verdict": "FAIL"
+    },
+    {
+      "id": "spec_tokens",
+      "claim": "`sculta spec` ~640 o200k tokens",
+      "source": "README.md:106, AGENTS.md:45, SKILL.md:37, llms.txt:32",
+      "metric": "tokens.spec",
+      "unit": "tokens",
+      "rule": "approx",
+      "value": 640,
+      "original": {
+        "text": "~485 tokens",
+        "rule": "approx",
+        "value": 485
+      },
+      "measured": 636,
+      "verdict": "PASS",
+      "original_verdict": "FAIL"
+    },
+    {
+      "id": "diagnostic_tokens",
+      "claim": "AGENTS.md flange diagnostic ~180 o200k tokens",
+      "source": "AGENTS.md:63",
+      "metric": "tokens.eval_diagnostic_flange",
+      "unit": "tokens",
+      "rule": "approx",
+      "value": 180,
+      "original": {
+        "text": "~85 tokens",
+        "rule": "approx",
+        "value": 85
+      },
+      "measured": 182,
+      "verdict": "PASS",
+      "original_verdict": "FAIL"
+    },
+    {
+      "id": "eval_diff_tokens",
+      "claim": "MCP `eval` diff for the flange ~180 o200k tokens",
+      "source": "llms.txt:84",
+      "metric": "tokens.mcp_eval_flange",
+      "unit": "tokens",
+      "rule": "approx",
+      "value": 180,
+      "original": {
+        "text": "~100-token diff",
+        "rule": "approx",
+        "value": 100
+      },
+      "measured": 182,
+      "verdict": "PASS",
+      "original_verdict": "FAIL"
+    },
+    {
+      "id": "png_size",
+      "claim": "512 px quad studio PNG ~15-130 KB (13 committed inputs)",
+      "source": "README.md:27, AGENTS.md:36",
+      "metric": "png_sizes.quad512_kb",
+      "unit": "KB",
+      "rule": "range",
+      "value": [
+        15,
+        130
+      ],
+      "original": {
+        "text": "~20-75 KB",
+        "rule": "range",
+        "value": [
+          20,
+          75
+        ]
+      },
+      "measured": [
+        22.2,
+        35.7,
+        21.8,
+        129.0,
+        22.1,
+        32.7,
+        20.7,
+        119.5,
+        66.9,
+        21.4,
+        32.3,
+        51.2,
+        16.1
+      ],
+      "verdict": "PASS",
+      "original_verdict": "FAIL"
+    },
+    {
+      "id": "peak_rss",
+      "claim": "peak RSS ~6-14 MB (CLI eval + export + render + blueprint of the flange)",
+      "source": "README.md:17, README.md:140",
+      "metric": "rss.agents_example_full_mb",
+      "unit": "MB",
+      "rule": "range",
+      "value": [
+        6,
+        14
+      ],
+      "measured": 9.06,
+      "verdict": "PASS"
+    },
+    {
+      "id": "fused_one_call",
+      "claim": "one fused MCP `eval(out=[glb, stl, svg, png])` call writes every output",
+      "source": "AGENTS.md:101, README.md:18",
+      "metric": "mcp_fused.calls_needed",
+      "unit": "calls",
+      "rule": "le",
+      "value": 1,
+      "measured": 1,
+      "verdict": "PASS"
+    },
+    {
+      "id": "render_inprocess",
+      "claim": "512 px 4-view studio render ~2.8 ms in-process (`perf_bench` `render_512px`)",
+      "source": "README.md:27, README.md:274, AGENTS.md:36, AGENTS.md:104, SKILL.md:32",
+      "metric": "timing.perf_bench.render_512px_ms.median",
+      "unit": "ms",
+      "rule": "le_approx",
+      "value": 2.81,
+      "measured": 24.856,
+      "verdict": "INCONCLUSIVE (host overloaded)"
+    },
+    {
+      "id": "render_mcp_warm",
+      "claim": "studio render ~4 ms (MCP `export` to .png in a warm session, server-reported)",
+      "source": "docs/agent-setup.md:22",
+      "metric": "timing.mcp_warm.export_png_quad512_reported_ms.median",
+      "unit": "ms",
+      "rule": "le_approx",
+      "value": 4,
+      "measured": 3.735,
+      "verdict": "INCONCLUSIVE (host overloaded)"
+    },
+    {
+      "id": "render_cli",
+      "claim": "`sculta render --out preview.png` (whole CLI run) ~2.8 ms",
+      "source": "README.md:110 (before this change)",
+      "metric": "timing.cli.render_flange_quad512.median_ms",
+      "cpu_metric": "timing.cli.render_flange_quad512.cpu_ms.median",
+      "unit": "ms",
+      "rule": "le_approx",
+      "value": 2.8,
+      "historical": true,
+      "measured_cpu": 20.891,
+      "verdict_cpu": "FAIL",
+      "measured": 27.692,
+      "verdict": "INCONCLUSIVE (host overloaded)"
+    },
+    {
+      "id": "agents_example_eval",
+      "claim": "AGENTS.md CLI example (build + check + .glb + 4-view PNG + SVG) ~15 ms",
+      "source": "AGENTS.md:49",
+      "metric": "timing.cli.agents_example_full.median_ms",
+      "cpu_metric": "timing.cli.agents_example_full.cpu_ms.median",
+      "unit": "ms",
+      "rule": "le_approx",
+      "value": 15,
+      "measured_cpu": 22.198,
+      "verdict_cpu": "FAIL",
+      "measured": 37.352,
+      "verdict": "INCONCLUSIVE (host overloaded)"
+    },
+    {
+      "id": "cold_eval_glb",
+      "claim": "cold-start CLI eval + GLB export ~16.9 ms",
+      "source": "llms.txt:3",
+      "metric": "timing.cli.eval_glb_flange.median_ms",
+      "cpu_metric": "timing.cli.eval_glb_flange.cpu_ms.median",
+      "unit": "ms",
+      "rule": "le_approx",
+      "value": 16.9,
+      "measured_cpu": 15.562,
+      "verdict_cpu": "PASS",
+      "measured": 20.963,
+      "verdict": "INCONCLUSIVE (host overloaded)"
+    },
+    {
+      "id": "suite_8_inprocess",
+      "claim": "8-model CSG suite 15.3 ms in-process (sum of medians, `perf_bench`)",
+      "source": "README.md:13, README.md:273",
+      "metric": "timing.perf_bench.total_suite_ms.median",
+      "unit": "ms",
+      "rule": "le_approx",
+      "value": 15.25,
+      "measured": 156.14,
+      "verdict": "INCONCLUSIVE (host overloaded)"
+    },
+    {
+      "id": "batch_flange_inprocess",
+      "claim": "batch flange 3.9 ms in-process (`perf_bench` `flange_batch_5h`)",
+      "source": "README.md:13",
+      "metric": "timing.perf_bench.flange_batch_5h_ms.median",
+      "unit": "ms",
+      "rule": "le_approx",
+      "value": 3.9,
+      "measured": 23.52,
+      "verdict": "INCONCLUSIVE (host overloaded)"
+    },
+    {
+      "id": "canonical_12_cli",
+      "claim": "12 canonical meshes build + .glb in 61.2 ms total (sum of per-mesh CLI medians)",
+      "source": "README.md:258",
+      "metric": "timing.cli.canonical12_sum_of_medians_ms",
+      "cpu_metric": "timing.cli.canonical12_cpu_sum_of_medians_ms",
+      "unit": "ms",
+      "rule": "le_approx",
+      "value": 61.2,
+      "measured_cpu": 108.08,
+      "verdict_cpu": "FAIL",
+      "measured": 232.14,
+      "verdict": "INCONCLUSIVE (host overloaded)"
+    },
+    {
+      "id": "eval_range",
+      "claim": "each canonical script evaluates + exports in ~5-17 ms (CLI)",
+      "source": "SKILL.md:8",
+      "metric": "timing.cli.canonical12_median_ms_each",
+      "cpu_metric": "timing.cli.canonical12_cpu_median_ms_each",
+      "unit": "ms",
+      "rule": "range",
+      "value": [
+        0,
+        17
+      ],
+      "measured_cpu": [
+        6.63,
+        5.876,
+        7.646,
+        17.543,
+        7.898,
+        11.319,
+        8.192,
+        13.084,
+        6.879,
+        6.197,
+        10.65,
+        6.17
+      ],
+      "verdict_cpu": "FAIL",
+      "measured": [
+        12.59,
+        14.427,
+        19.593,
+        45.925,
+        13.83,
+        18.126,
+        28.439,
+        26.337,
+        13.146,
+        12.579,
+        16.2,
+        10.947
+      ],
+      "verdict": "INCONCLUSIVE (host overloaded)"
+    }
+  ],
+  "not_reproduced": [
+    {
+      "claim": "`6.0 -> 1.0` median MCP tool turns (100 scenes)",
+      "source": "AGENTS.md:101, README.md:268",
+      "why": "Counts calls in hand-written call sequences in bench/stress_matrix_100.py (separate eval + per-format export vs one fused eval(out=[...])). No LLM is involved, so it is an API-shape count, not agent behaviour. This script checks the mechanical part (one fused call writes every output: `fused_one_call`). Real cold agents (draft PR #367) needed a median of 3 calls before their first build."
+    },
+    {
+      "claim": "completion tokens 3.49x fewer, pass rates, median code tokens 115 vs 644",
+      "source": "README.md:14-15, README.md:224-256",
+      "why": "LLM evaluations (bench/eval_*.py, OpenRouter). Not deterministic; logs in bench/results/. Draft PR #367 (cold agents, no skill file) measured Sculta at 2.2x bpy's tokens."
+    },
+    {
+      "claim": "Blender 953 MB / 1,306.8 ms / 223 MB baselines and the derived x-factors",
+      "source": "README.md:9-17",
+      "why": "Needs a Blender 5.3 install; this script measures only Sculta's side."
+    },
+    {
+      "claim": "~1.3 MB static musl Linux binary; `< 5 MB` FROM scratch image",
+      "source": "README.md:140, README.md:29",
+      "why": "Needs a musl target / Docker. The static-release size on the runner OS is measured instead."
+    },
+    {
+      "claim": "11,000 fuzz ops in 2.46 s",
+      "source": "README.md:259",
+      "why": "Test-suite timing (cargo test), not a headline size/token/speed number; not covered."
+    },
+    {
+      "claim": "100-scene token totals and per-edit token medians (82,510 / 166 / 110 tokens)",
+      "source": "README.md:269-272",
+      "why": "Produced by bench/stress_matrix_100.py, which needs a second 'before' build and trimesh; not covered."
+    }
+  ]
+}

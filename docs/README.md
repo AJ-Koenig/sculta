@@ -49,6 +49,7 @@ flowchart LR
 | Look up MCP tool schemas, JS/TS/Edge API, and HTTP endpoints | [Reference: MCP, JS/TS, and HTTP APIs](reference/apis.md) |
 | Understand why Sculta uses polyhedral invariants and strict budgets | [Explanation: Why Sculta exists](explanation/why-sculta.md) |
 | Understand the 6-crate workspace and transactional kernel | [Explanation: Architecture](explanation/architecture.md) |
+| Re-measure the size, token and speed claims yourself | [Benchmarks: method, results, and how to reproduce](benchmarks.md) |
 
 ## Agent entry points
 
