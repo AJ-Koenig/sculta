@@ -272,13 +272,14 @@ def run_episode_claude(client: ClaudeCodeClient, arm: str, prop: Prop, rep: int,
         proc = subprocess.Popen(claude_cmd(client.model, prompt, settings), cwd=root / "work", env=env,
                                 stdout=fo, stderr=fe, stdin=subprocess.DEVNULL, text=True)
         t0, killed = time.time(), ""
+        limit = float(os.environ.get("COLD_START_EPISODE_TIMEOUT", "3600"))
         while proc.poll() is None:
             if (root / "ended").exists():
                 time.sleep(0.5)
                 killed = "episode over"
                 break
-            if time.time() - t0 > 1800:
-                killed = "episode timed out after 1800s"
+            if time.time() - t0 > limit:
+                killed = f"episode timed out after {limit:.0f}s"
                 break
             time.sleep(0.25)
         if proc.poll() is None:
@@ -324,6 +325,10 @@ def run_episode_claude(client: ClaudeCodeClient, arm: str, prop: Prop, rep: int,
         err_text = (res.get("result") if res else "") or stderr[-500:]
         if not ep.attempts:
             ep.api_error = f"claude -p failed: {str(err_text)[:300]}"
+    if killed.startswith("episode timed out"):
+        # --max-turns bounds the agent, so a wall-clock timeout is the host (load, swap, a stalled hook):
+        # void the episode so a resume reruns it instead of scoring it as the agent's failure.
+        ep.api_error = f"infra: {killed}"
     if st.get("unsandboxed"):
         ep.api_error = f"unsandboxed command (PreToolUse rewrite did not apply): {st['unsandboxed'][0]['command'][:200]}"
     ep.end_reason = st["end_reason"] or ("api_error" if ep.api_error else

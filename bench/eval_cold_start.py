@@ -427,6 +427,11 @@ IDIOMS: List[Tuple[str, str, re.Pattern]] = [
     ("style", "named colours", re.compile(r"\bcolou?r\s*\(\s*[\"'][a-zA-Z]+[\"']|colou?r\s*=\s*[\"'][a-zA-Z]+[\"']")),
     ("style", "// comments", re.compile(r"^\s*//", re.MULTILINE)),
     ("call", "keyword args unknown to Sculta (radius=/height=/size=)", re.compile(r"\b(radius|height|size|width|depth|length|r1|r2|d)\s*=")),
+    # Sculta-Pipe traps (not foreign idioms): valid-looking code that the language rejects or silently ignores
+    ("sculta", "bare `name | op(...)` statement (result discarded)", re.compile(r"^[A-Za-z_]\w*\s*\|", re.MULTILINE)),
+    ("sculta", "`for x in [..]` comprehension (only range() allowed)", re.compile(r"\bfor\s+\w+\s+in\s+\[")),
+    ("sculta", "list concatenation `[..] + [..]`", re.compile(r"\]\s*\+\s*\[")),
+    ("sculta", "operand-less `cut(...)`/`add(...)` statement line", re.compile(r"^(cut|add|union|intersect)\s*\(", re.MULTILINE)),
 ]
 
 UNKNOWN_NAME_RE = re.compile(r"unknown (?:function|op|operation|name|keyword(?: argument)?|identifier)\s*'([^']+)'", re.I)
@@ -466,10 +471,13 @@ def bpy_failure_category(att: Dict[str, Any]) -> str:
 
 
 def sculta_failure_category(att: Dict[str, Any]) -> str:
+    """Category of a failed Sculta build (errors may be on stdout under --json)."""
+    if att["exec_ok"] and "exported/rendered only the last part" in (att.get("stderr") or ""):
+        return "geometry: exported only the last named part"
     if att["exec_ok"]:
         return "geometry: " + (att["grade"]["fail_reasons"][0].split("=")[0].split("(")[0] if att["grade"]["fail_reasons"] else "?")
     d = (att.get("stderr") or "") + (att.get("stdout") or "")
-    if "unknown function" in d:
+    if "unknown function" in d or "unknown op" in d:
         return "unknown_function"
     if "parse" in d.lower() or "syntax" in d.lower() or "expected" in d.lower():
         return "parse_error"
@@ -891,6 +899,22 @@ def load_rows(out_dir: Path) -> List[Dict[str, Any]]:
         if line.strip():
             r = json.loads(line)
             rows[r["key"]] = r  # last write wins (retries of api_error episodes)
+    # Re-derive the classification columns from the verbatim transcripts, so a refined idiom list or failure
+    # taxonomy applies to finished runs without re-running models.
+    for r in rows.values():
+        t = out_dir / "transcripts" / f"{r['key']}.json"
+        if not t.exists():
+            continue
+        atts = json.loads(t.read_text()).get("attempts") or []
+        first = atts[0] if atts else None
+        if first and not first["passed"]:
+            r["first_fail_category"] = (sculta_failure_category(first) if r["arm"] == "sculta"
+                                        else bpy_failure_category(first))
+            r["first_attempt_idioms"] = classify_idioms(first["script"]) if r["arm"] == "sculta" else []
+            err = (first.get("stderr") or "") + (first.get("stdout") or "" if not first["exec_ok"] else "")
+            r["first_error_line"] = first_error_line(err) if not first["exec_ok"] else ""
+        r["unknown_names"] = sorted({m.group(1) for a in atts for m in UNKNOWN_NAME_RE.finditer(
+            (a.get("stderr") or "") + (a.get("stdout") or ""))})
     return list(rows.values())
 
 
