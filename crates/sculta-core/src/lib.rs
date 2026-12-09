@@ -12,6 +12,7 @@
 
 pub mod analytic;
 pub mod boolean;
+mod cdt;
 pub mod curves;
 pub mod deform;
 pub mod export;

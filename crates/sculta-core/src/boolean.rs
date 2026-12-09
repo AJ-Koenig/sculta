@@ -9,11 +9,12 @@
 //!    and A_far (guaranteed non-intersecting!). Do the same for B -> B_hit, B_far.
 //! 4. Classify A_far against solid B (and B_far against solid A) in O(log N) per triangle
 //!    using BVH-accelerated ray-parity / Generalized Winding Number (no splitting ever!).
-//! 5. Subdivide ONLY each triangle `ta` in A_hit against ONLY the ~2-8 triangles `tb` of B
-//!    that actually overlap `ta`'s AABB (and vice versa for B_hit) using stack-inline
-//!    `SmallVec<[Vec3; 8]>` polygons — zero global BSP fragmentation, zero String clones!
-//! 6. Classify each tiny subdivided fragment via BVH winding number (with coplanar
-//!    normal tie-breaking when a fragment lies on a face of the opposing mesh).
+//! 5. Split ONLY each triangle `ta` in A_hit against ONLY the ~2-8 triangles `tb` of B
+//!    that actually overlap `ta`'s AABB (and vice versa for B_hit): a constrained Delaunay
+//!    triangulation of the exact intersection segments (`split_tri_arrangement`), or, for
+//!    what that cannot prove, plane splitting into stack-inline `SmallVec<[Vec3; 8]>` polygons.
+//! 6. Classify each region (or plane-split fragment) once via BVH winding number (with
+//!    coplanar normal tie-breaking when a fragment lies on a face of the opposing mesh).
 //! 7. Sort-based spatial vertex welding + deterministic opposing-tri cancellation +
 //!    spatial-grid T-junction elimination + seam snapping + folded-flap pruning.
 //! 8. Deterministic perturbation retry (2 nudged `(shift, scale)` attempts) on grazing curved seams,
@@ -1079,12 +1080,349 @@ fn extract_tris(
     out
 }
 
+/// Where triangle `v` meets a plane (signed vertex distances `d`), as the extent of those points
+/// along a line: `(lo, lo_ref, hi, hi_ref)` with params `t = dir . p`, from the vertices'
+/// projections `pv`. A ref is a vertex (`0..3`) or an edge crossing (`3 + edge`); only the two
+/// end points a segment keeps are then built in 3D by [`plane_meet_point`].
+#[inline]
+fn plane_meet_extent(d: [f64; 3], pv: [f64; 3]) -> Option<(f64, u8, f64, u8)> {
+    let mut lo = (f64::INFINITY, 0u8);
+    let mut hi = (f64::NEG_INFINITY, 0u8);
+    for i in 0..3 {
+        if d[i].abs() <= PLANE_EPS {
+            if pv[i] < lo.0 {
+                lo = (pv[i], i as u8);
+            }
+            if pv[i] > hi.0 {
+                hi = (pv[i], i as u8);
+            }
+        }
+        let j = (i + 1) % 3;
+        let (di, dj) = (d[i], d[j]);
+        if (di > PLANE_EPS && dj < -PLANE_EPS) || (di < -PLANE_EPS && dj > PLANE_EPS) {
+            let t = pv[i] + (pv[j] - pv[i]) * (di / (di - dj));
+            if t < lo.0 {
+                lo = (t, 3 + i as u8);
+            }
+            if t > hi.0 {
+                hi = (t, 3 + i as u8);
+            }
+        }
+    }
+    (lo.0 <= hi.0).then_some((lo.0, lo.1, hi.0, hi.1))
+}
+
+/// The 3D point behind a [`plane_meet_extent`] ref, interpolated from the edge's
+/// lexicographically smaller end, so every triangle sharing that edge (and the other operand's
+/// triangle cut by the same plane) computes the bit-identical point.
+#[inline]
+fn plane_meet_point(v: &[Vec3; 3], d: [f64; 3], r: u8) -> Vec3 {
+    if r < 3 {
+        return v[r as usize];
+    }
+    let i = (r - 3) as usize;
+    let j = (i + 1) % 3;
+    let (p, q, dp, dq) = if (v[i].x, v[i].y, v[i].z) <= (v[j].x, v[j].y, v[j].z) {
+        (v[i], v[j], d[i], d[j])
+    } else {
+        (v[j], v[i], d[j], d[i])
+    };
+    p.lerp(q, (dp / (dp - dq)).clamp(0.0, 1.0))
+}
+
+/// Point-merge distance of the arrangement split (the boolean's own weld distance).
+const ARR_MERGE: f64 = 1e-6;
+/// Distance at which a point counts as lying on a line in the arrangement split.
+const ARR_ON_LINE: f64 = 1e-9;
+/// Most points one triangle's arrangement may hold before the plane splitter takes over.
+const ARR_MAX_POINTS: usize = 192;
+
+/// Points that split the edges of `t` longer than `split_len` and touching `near` (the other
+/// operand's bounds) into equal pieces (seam edges of a localized rebuild excepted). They depend only on the edge, from its lexicographically
+/// smaller end, so both triangles sharing an edge add the bit-identical points: the rebuilt
+/// region stays graded to the tool without creating T-junctions.
+fn long_edge_points(t: &Tri, split_len: f64, near: &Aabb, fz: &Frozen, out: &mut SmallVec<[Vec3; 16]>) {
+    out.clear();
+    if !split_len.is_finite() || split_len <= 0.0 {
+        return;
+    }
+    for k in 0..3 {
+        let (a, b) = (t.v[k], t.v[(k + 1) % 3]);
+        let len = (b - a).len();
+        if len <= split_len || len.is_nan() {
+            continue;
+        }
+        let eb = Aabb { min: a.min(b), max: a.max(b) };
+        if !eb.overlaps(near, 1e-5) {
+            continue;
+        }
+        if !fz.keys.is_empty() {
+            let (ka, kb) = (Frozen::key(a), Frozen::key(b));
+            let pair = if ka <= kb { (ka, kb) } else { (kb, ka) };
+            if fz.edges.binary_search(&pair).is_ok() {
+                continue;
+            }
+        }
+        let n = ((len / split_len).ceil() as usize).min(ARR_MAX_EDGE_PIECES);
+        let (p, q) = if (a.x, a.y, a.z) <= (b.x, b.y, b.z) { (a, b) } else { (b, a) };
+        for i in 1..n {
+            out.push(p + (q - p) * (i as f64 / n as f64));
+        }
+    }
+}
+
+/// Sine of the smallest angle between two crossing planes the exact split handles itself.
+const ARR_MIN_SIN: f64 = 0.05;
+
+/// Edge length near the tool, in tool extents, beyond which [`long_edge_points`] splits.
+const ARR_GRADE: f64 = 4.0;
+
+/// Most pieces one edge is split into by [`long_edge_points`].
+const ARR_MAX_EDGE_PIECES: usize = 32;
+
+/// Intersection segments of `t` with the candidate triangles `cands` of the other operand, into
+/// `segs`. `false` when a candidate is coplanar with `t` and overlaps it (not handled here).
+fn arrangement_segments(t: &Tri, cands: &[u32], other_tris: &[Tri], segs: &mut Vec<(Vec3, Vec3)>) -> bool {
+    segs.clear();
+    for &ci in cands {
+        let tb = &other_tris[ci as usize];
+        let d = [tb.v[0], tb.v[1], tb.v[2]].map(|p| t.normal.dot(p) - t.w);
+        if d.iter().all(|&x| x > PLANE_EPS) || d.iter().all(|&x| x < -PLANE_EPS) {
+            continue;
+        }
+        if t.normal.dot(tb.normal).abs() > 1.0 - 1e-6 {
+            if coplanar_tris_overlap(t, tb) {
+                return false;
+            }
+            continue;
+        }
+        let e = [t.v[0], t.v[1], t.v[2]].map(|p| tb.normal.dot(p) - tb.w);
+        if e.iter().all(|&x| x > PLANE_EPS) || e.iter().all(|&x| x < -PLANE_EPS) {
+            continue;
+        }
+        let dir = t.normal.cross(tb.normal);
+        let dl = dir.len();
+        if dl < ARR_MIN_SIN {
+            // Planes meeting at a grazing angle: the meeting line is ill-conditioned.
+            return false;
+        }
+        let dir = dir / dl;
+        let Some((alo, alr, ahi, ahr)) = plane_meet_extent(e, t.v.map(|p| dir.dot(p))) else { continue };
+        let Some((blo, blr, bhi, bhr)) = plane_meet_extent(d, tb.v.map(|p| dir.dot(p))) else { continue };
+        // Overlap of the two extents; each end point is built from whichever triangle bounds it.
+        let lo_t = alo.max(blo);
+        let hi_t = ahi.min(bhi);
+        if hi_t - lo_t <= 0.5 * ARR_MERGE {
+            continue;
+        }
+        let lo_p = if alo >= blo { plane_meet_point(&t.v, e, alr) } else { plane_meet_point(&tb.v, d, blr) };
+        let hi_p = if ahi <= bhi { plane_meet_point(&t.v, e, ahr) } else { plane_meet_point(&tb.v, d, bhr) };
+        if (hi_p - lo_p).len() <= ARR_MERGE {
+            continue;
+        }
+        segs.push((lo_p, hi_p));
+    }
+    true
+}
+
+/// Constrained triangulation of `t` with the segments `segs` and the extra boundary points
+/// `steiner`, and the 3D point of every vertex. `None` when anything is outside what it proves
+/// correct: a degenerate or tiny triangle, too many points, a constraint it cannot recover, a
+/// triangulation that does not tile `t`, or a segment chain ending inside `t`.
+fn arrangement_cdt(t: &Tri, segs: &[(Vec3, Vec3)], steiner: &[Vec3]) -> Option<(crate::cdt::Cdt, Vec<Vec3>)> {
+    // 2D frame: drop the dominant normal axis, mirrored so `t` stays counter-clockwise.
+    let n = t.normal;
+    let (ax, ay, sgn) = if n.x.abs() >= n.y.abs() && n.x.abs() >= n.z.abs() {
+        (1, 2, n.x)
+    } else if n.y.abs() >= n.z.abs() {
+        (2, 0, n.y)
+    } else {
+        (0, 1, n.z)
+    };
+    let comp = |p: Vec3, k: usize| match k {
+        0 => p.x,
+        1 => p.y,
+        _ => p.z,
+    };
+    let to2 = |p: Vec3| -> [f64; 2] {
+        let u = comp(p, ax);
+        [if sgn < 0.0 { -u } else { u }, comp(p, ay)]
+    };
+    let max_edge = (t.v[1] - t.v[0]).len().max((t.v[2] - t.v[1]).len()).max((t.v[0] - t.v[2]).len());
+    if max_edge < 1e-5 {
+        return None;
+    }
+    let mut cdt = crate::cdt::Cdt::new([to2(t.v[0]), to2(t.v[1]), to2(t.v[2])], ARR_ON_LINE)?;
+    let mut pts3: Vec<Vec3> = vec![t.v[0], t.v[1], t.v[2]];
+    // Inserted points, merged within the weld distance, with the CDT index of each.
+    let mut ends: SmallVec<[(Vec3, u32); 32]> = SmallVec::new();
+    for k in 0..3 {
+        ends.push((t.v[k], k as u32));
+    }
+    let edge_dist = |p: Vec3| -> f64 {
+        (0..3)
+            .map(|k| {
+                let (a, b) = (t.v[k], t.v[(k + 1) % 3]);
+                let ab = b - a;
+                (p - a).cross(ab).len() / ab.len().max(1e-300)
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    // Points on `t`'s boundary go in before interior ones (fewer flips).
+    let mut order: SmallVec<[(bool, Vec3); 32]> = SmallVec::new();
+    for &p in steiner {
+        order.push((false, p));
+    }
+    for &(p, q) in segs {
+        order.push((edge_dist(p) > ARR_ON_LINE, p));
+        order.push((edge_dist(q) > ARR_ON_LINE, q));
+    }
+    order.sort_by_key(|&(interior, _)| interior);
+    for &(_, p) in &order {
+        if ends.iter().any(|&(e, _)| (e - p).len() <= ARR_MERGE) {
+            continue;
+        }
+        if cdt.p.len() >= ARR_MAX_POINTS {
+            return None;
+        }
+        let vi = cdt.insert(to2(p))?;
+        if vi as usize == pts3.len() {
+            pts3.push(p);
+        } else if vi as usize > pts3.len() {
+            return None;
+        }
+        ends.push((p, vi));
+    }
+    let index_of = |p: Vec3| -> Option<u32> {
+        ends.iter().find(|&&(e, _)| (e - p).len() <= ARR_MERGE).map(|&(_, i)| i)
+    };
+    for &(p, q) in segs {
+        let (a, b) = (index_of(p)?, index_of(q)?);
+        if a != b {
+            cdt.constrain(a, b)?;
+        }
+    }
+    let nt = cdt.t.len();
+    let mut area_sum = 0.0;
+    for ti in 0..nt {
+        let a2 = cdt.area2(ti);
+        if a2 <= 0.0 || a2.is_nan() {
+            return None;
+        }
+        area_sum += a2;
+    }
+    let total = cdt.area2_of_corners();
+    let err = (area_sum - total).abs();
+    if err > 1e-9 * total.abs() || err.is_nan() {
+        return None;
+    }
+    // Intersection curves end only on `t`'s boundary: an interior vertex with an odd number of
+    // constraint edges is a dangling curve, and the regions would not separate inside from outside.
+    let mut deg = vec![0u32; cdt.p.len()];
+    for ti in 0..nt {
+        for k in 0..3 {
+            if cdt.fixed[ti][k] {
+                let tri = cdt.t[ti];
+                deg[tri[(k + 1) % 3] as usize] += 1;
+                deg[tri[(k + 2) % 3] as usize] += 1;
+            }
+        }
+    }
+    for (vi, &dg) in deg.iter().enumerate().skip(3) {
+        // Each interior constraint edge was counted from both sides.
+        if edge_dist(pts3[vi]) > ARR_ON_LINE && (dg / 2) % 2 == 1 {
+            return None;
+        }
+    }
+    Some((cdt, pts3))
+}
+
+#[inline]
+fn push_out_tri(t: &Tri, v: [Vec3; 3], flip: bool, out: &mut Vec<OutTri>) {
+    let v = if flip { [v[0], v[2], v[1]] } else { v };
+    let surface = if flip { t.surface.map(SurfaceRef::flipped) } else { t.surface };
+    out.push(OutTri { v, tag_idx: t.tag_idx, lineage: t.lineage, mat_id: t.mat_id, surface });
+}
+
+/// Emit `t` whole (no cut), split at its `steiner` edge points when there are any.
+fn emit_whole_tri(t: &Tri, steiner: &[Vec3], flip: bool, out: &mut Vec<OutTri>) {
+    if !steiner.is_empty() {
+        if let Some((cdt, pts3)) = arrangement_cdt(t, &[], steiner) {
+            for tri in &cdt.t {
+                push_out_tri(t, tri.map(|i| pts3[i as usize]), flip, out);
+            }
+            return;
+        }
+    }
+    push_out_tri(t, t.v, flip, out);
+}
+
+/// Split `t` exactly along its intersection segments with `other` (a constrained triangulation
+/// with no vertices beyond the segment end points and `steiner`), classify each region it bounds
+/// once, and emit the kept triangles. Unlike plane splitting this never carries a cut on to
+/// `t`'s edges, so the neighbours of `t` see no T-junctions. Returns `false`, emitting nothing,
+/// whenever the input is outside what it proves correct (coplanar overlaps, crossing or dangling
+/// segments, tiny or degenerate triangles, failed constraint recovery): the plane splitter runs.
+#[expect(clippy::too_many_arguments, reason = "per-triangle split stage of process_csg_side")]
+fn split_tri_arrangement(
+    t: &Tri,
+    cands: &[u32],
+    other_tris: &[Tri],
+    other_bvh: &TriBvh,
+    op: BoolOp,
+    is_a: bool,
+    steiner: &[Vec3],
+    out_tris: &mut Vec<OutTri>,
+    segs: &mut Vec<(Vec3, Vec3)>,
+) -> bool {
+    if !arrangement_segments(t, cands, other_tris, segs) {
+        return false;
+    }
+    if segs.is_empty() {
+        let loc = classify_point_vs_mesh(t.centroid, t.normal, other_tris, other_bvh, &[]);
+        if let Some(flip) = keep_decision(op, is_a, loc) {
+            emit_whole_tri(t, steiner, flip, out_tris);
+        }
+        return true;
+    }
+    let Some((cdt, pts3)) = arrangement_cdt(t, segs, steiner) else { return false };
+    let nt = cdt.t.len();
+    let label = cdt.regions();
+    let n_regions = label.iter().copied().max().map_or(0, |m| m as usize + 1);
+    let mut rep: Vec<(f64, usize)> = vec![(-1.0, 0); n_regions];
+    for ti in 0..nt {
+        let a2 = cdt.area2(ti);
+        let r = &mut rep[label[ti] as usize];
+        if a2 > r.0 {
+            *r = (a2, ti);
+        }
+    }
+    let keep: Vec<Option<bool>> = rep
+        .iter()
+        .map(|&(_, ti)| {
+            let tri = cdt.t[ti];
+            let c = (pts3[tri[0] as usize] + pts3[tri[1] as usize] + pts3[tri[2] as usize]) * (1.0 / 3.0);
+            keep_decision(op, is_a, classify_point_vs_mesh(c, t.normal, other_tris, other_bvh, &[]))
+        })
+        .collect();
+    for ti in 0..nt {
+        if let Some(flip) = keep[label[ti] as usize] {
+            push_out_tri(t, cdt.t[ti].map(|i| pts3[i as usize]), flip, out_tris);
+        }
+    }
+    true
+}
+
+#[expect(clippy::too_many_arguments, reason = "one side of the split stage, run on two threads")]
 fn process_csg_side(
     src_tris: &[Tri],
     other_tris: &[Tri],
     other_bvh: &TriBvh,
     op: BoolOp,
     is_a: bool,
+    split_len: f64,
+    fz: &Frozen,
+    arrangement: bool,
 ) -> Vec<OutTri> {
     let mut out_tris: Vec<OutTri> = Vec::with_capacity(src_tris.len());
     let mut cands: Vec<u32> = Vec::with_capacity(32);
@@ -1092,6 +1430,8 @@ fn process_csg_side(
     let mut scratch_b: Vec<(PolyVerts, Aabb)> = Vec::with_capacity(16);
     let mut cuts: Vec<CutPlane> = Vec::with_capacity(16);
     let mut coplanar_cands: Vec<u32> = Vec::with_capacity(8);
+    let mut segs: Vec<(Vec3, Vec3)> = Vec::with_capacity(32);
+    let mut steiner: SmallVec<[Vec3; 16]> = SmallVec::new();
     let root_bb = other_bvh.root_aabb;
 
     for t in src_tris {
@@ -1104,6 +1444,7 @@ fn process_csg_side(
             }
             continue;
         }
+        long_edge_points(t, split_len, &root_bb, fz, &mut steiner);
         other_bvh.query_aabb(&t.aabb, 1e-5, &mut cands);
         if cands.is_empty() {
             let loc = if other_bvh.point_inside(other_tris, t.centroid) {
@@ -1112,10 +1453,13 @@ fn process_csg_side(
                 Loc::Outside
             };
             if let Some(flip) = keep_decision(op, is_a, loc) {
-                let v = if flip { [t.v[0], t.v[2], t.v[1]] } else { t.v };
-                let surface = if flip { t.surface.map(SurfaceRef::flipped) } else { t.surface };
-                out_tris.push(OutTri { v, tag_idx: t.tag_idx, lineage: t.lineage, mat_id: t.mat_id, surface });
+                emit_whole_tri(t, &steiner, flip, &mut out_tris);
             }
+            continue;
+        }
+        if arrangement
+            && split_tri_arrangement(t, &cands, other_tris, other_bvh, op, is_a, &steiner, &mut out_tris, &mut segs)
+        {
             continue;
         }
         subdivide_tri_local(t, &cands, other_tris, &mut scratch_a, &mut scratch_b, &mut cuts, &mut coplanar_cands);
@@ -1156,6 +1500,9 @@ struct PreparedCsgA<'a> {
     n_src_a: usize,
     /// Seam with the untouched faces (empty for a global boolean).
     frozen: Frozen,
+    /// Split triangles exactly along their intersection segments ([`split_tri_arrangement`]);
+    /// off, every cut triangle goes to the plane splitter.
+    arrangement: bool,
     tag_table: Vec<SmallVec<[Tag; 2]>>,
     tag_table_a_len: usize,
     merged_mats: Vec<crate::mesh::Material>,
@@ -1214,6 +1561,7 @@ impl<'a> PreparedCsgA<'a> {
             bvh_a,
             n_src_a,
             frozen,
+            arrangement: true,
             tag_table,
             tag_table_a_len,
             merged_mats,
@@ -1252,6 +1600,16 @@ impl<'a> PreparedCsgA<'a> {
         }
 
         let bvh_b = TriBvh::build(&tris_b);
+        // Grade A's rebuilt region to the tool: edges near it are split to a few tool extents.
+        let split_len = {
+            let sz = bvh_b.root_aabb.size();
+            let mut e = [sz.x, sz.y, sz.z];
+            e.sort_by(f64::total_cmp);
+            ARR_GRADE * e[1]
+        };
+        let fz = &self.frozen;
+        let arr = self.arrangement;
+        let split_len = if arr { split_len } else { f64::INFINITY };
         let tris_a = &self.tris_a;
         let src_a = &tris_a[..self.n_src_a];
         let bvh_a = &self.bvh_a;
@@ -1260,23 +1618,23 @@ impl<'a> PreparedCsgA<'a> {
         #[cfg(not(target_arch = "wasm32"))]
         let out_tris = if src_a.len() + tris_b.len() >= 8_000 {
             std::thread::scope(|s| {
-                let h_b = s.spawn(|| process_csg_side(&tris_b, tris_a, bvh_a, op, false));
-                let mut out_a = process_csg_side(src_a, &tris_b, &bvh_b, op, true);
+                let h_b = s.spawn(|| process_csg_side(&tris_b, tris_a, bvh_a, op, false, f64::INFINITY, &NO_FROZEN, arr));
+                let mut out_a = process_csg_side(src_a, &tris_b, &bvh_b, op, true, split_len, fz, arr);
                 // A panic on the worker side must not turn into a silently missing half of the result.
                 let out_b = h_b.join().unwrap_or_else(|p| std::panic::resume_unwind(p));
                 out_a.extend(out_b);
                 out_a
             })
         } else {
-            let mut out_a = process_csg_side(src_a, &tris_b, &bvh_b, op, true);
-            let out_b = process_csg_side(&tris_b, tris_a, bvh_a, op, false);
+            let mut out_a = process_csg_side(src_a, &tris_b, &bvh_b, op, true, split_len, fz, arr);
+            let out_b = process_csg_side(&tris_b, tris_a, bvh_a, op, false, f64::INFINITY, &NO_FROZEN, arr);
             out_a.extend(out_b);
             out_a
         };
         #[cfg(target_arch = "wasm32")]
         let out_tris = {
-            let mut out_a = process_csg_side(src_a, &tris_b, &bvh_b, op, true);
-            let out_b = process_csg_side(&tris_b, tris_a, bvh_a, op, false);
+            let mut out_a = process_csg_side(src_a, &tris_b, &bvh_b, op, true, split_len, fz, arr);
+            let out_b = process_csg_side(&tris_b, tris_a, bvh_a, op, false, f64::INFINITY, &NO_FROZEN, arr);
             out_a.extend(out_b);
             out_a
         };
@@ -2119,7 +2477,7 @@ fn delaunay_flip_coplanar(mesh: &mut PolyMesh) {
     if nf < 4 {
         return;
     }
-    for _pass in 0..6 {
+    for _pass in 0..64 {
         let mut edge_inc: Vec<(u64, u32, u8)> = Vec::with_capacity(nf * 3);
         for (fi, f) in mesh.faces.iter().enumerate() {
             if f.verts.len() != 3 {
@@ -3890,13 +4248,24 @@ fn boolean_op_unchecked(
     }
 
     let mut prep_a = PreparedCsgA::new(a_ref, b_ref);
-    let (res, mut bad0) = prep_a.run(b_ref, op, tag_str.as_deref(), op_id);
-    if bad0 == 0 && !res.faces.is_empty() {
-        // Edge counts miss pinched (bow-tie) vertices; those deserve the retries too.
-        bad0 = pinched_vertex_count(&res, None);
-        if bad0 == 0 {
-            return Ok((unnormalize(res), Provenance { proof: Proof::Whole, ..Default::default() }));
+    let global_exact = |prep_a: &mut PreparedCsgA| {
+        let (res, mut bad) = prep_a.run(b_ref, op, tag_str.as_deref(), op_id);
+        if bad == 0 && !res.faces.is_empty() {
+            // Edge counts miss pinched (bow-tie) vertices; those deserve the retries too.
+            bad = pinched_vertex_count(&res, None);
         }
+        (res, bad)
+    };
+    let (mut res, mut bad0) = global_exact(&mut prep_a);
+    if bad0 != 0 {
+        // The exact split hands what it cannot prove to the plane splitter triangle by
+        // triangle; where the two meet badly, plane-split everything (and keep doing so for
+        // the global retries below).
+        prep_a.arrangement = false;
+        (res, bad0) = global_exact(&mut prep_a);
+    }
+    if bad0 == 0 && !res.faces.is_empty() {
+        return Ok((unnormalize(res), Provenance { proof: Proof::Whole, ..Default::default() }));
     }
     // A clean empty result is a real answer for cut/intersect (the tool swallows the part, or the
     // operands only touch). Perturbing the tool here would leave a zero-thickness skin behind.
