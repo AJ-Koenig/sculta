@@ -125,6 +125,22 @@ npx -y sculta-3d eval --strict --out part.glb script.sculta
 npx -y -p sculta-3d sculta-mcp  # stdio MCP server
 ```
 
+### Native Binaries (Linux, macOS, Windows)
+
+Each GitHub Release ships native `sculta` (CLI) and `sculta-mcp` (stdio MCP server) builds, so no Rust toolchain or Node is needed:
+
+```bash
+# Linux (x86_64/aarch64, static musl) and macOS (Apple Silicon/Intel) → ~/.local/bin
+curl -fsSL https://raw.githubusercontent.com/wrong-nebula/sculta/main/scripts/install.sh | sh
+```
+
+```powershell
+# Windows x64 → %LOCALAPPDATA%\sculta\bin
+irm https://raw.githubusercontent.com/wrong-nebula/sculta/main/scripts/install.ps1 | iex
+```
+
+Or download the archive yourself from [Releases](https://github.com/wrong-nebula/sculta/releases/latest): `sculta-linux-{x86_64,aarch64}-musl.tar.gz`, `sculta-macos-{aarch64,x86_64}.tar.gz`, `sculta-windows-x86_64.zip` (plus matching `sculta-server-*` archives).
+
 ```js
 import { evalPipe, exportMesh, renderPng } from "sculta-3d";
 
@@ -175,7 +191,7 @@ const engine = await loadSculta(fetch("/sculta.wasm"));
 
 ### No-Network Sandboxes (ChatGPT VM & AWS Lambda Python)
 
-GitHub Releases include static `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` binaries (`sculta` CLI and `sculta-server`) plus a single-file offline kit (`sculta-sandbox-linux-x86_64.zip` containing `sculta`, [`sandbox/sculta.py`](sandbox/sculta.py), and `SKILL.md`). `sandbox/sculta.py` automatically copies the binary to `/tmp/sculta` with `chmod +x` when mounted on a `noexec` volume (such as `/mnt/data` in ChatGPT's VM):
+GitHub Releases include static `x86_64-unknown-linux-musl` and `aarch64-unknown-linux-musl` binaries (`sculta` CLI, `sculta-mcp`, and `sculta-server`) plus a single-file offline kit (`sculta-sandbox-linux-x86_64.zip` containing `sculta`, [`sandbox/sculta.py`](sandbox/sculta.py), and `SKILL.md`). `sandbox/sculta.py` automatically copies the binary to `/tmp/sculta` with `chmod +x` when mounted on a `noexec` volume (such as `/mnt/data` in ChatGPT's VM):
 
 ```python
 import sys, zipfile

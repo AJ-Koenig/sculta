@@ -35,12 +35,12 @@ jobs:
         env:
           RUSTFLAGS: "--remap-path-prefix=/home/runner=/home -C target-feature=+crt-static ${{ matrix.extra_rustflags }}"
         run: |
-          cargo build --locked --profile static-release --target ${{ matrix.target }} -p sculta-cli -p sculta-server
+          cargo build --locked --profile static-release --target ${{ matrix.target }} -p sculta-cli -p sculta-mcp -p sculta-server
           out="target/${{ matrix.target }}/static-release"
-          ls -lh "$out/sculta" "$out/sculta-server"
+          ls -lh "$out/sculta" "$out/sculta-mcp" "$out/sculta-server"
           file "$out/sculta" "$out/sculta-server"
 
-          tar -czf "sculta-linux-${{ matrix.arch }}-musl.tar.gz" -C "$out" sculta
+          tar -czf "sculta-linux-${{ matrix.arch }}-musl.tar.gz" -C "$out" sculta sculta-mcp
           tar -czf "sculta-server-linux-${{ matrix.arch }}-musl.tar.gz" -C "$out" sculta-server
 
           # Single-file offline sandbox kit (ChatGPT VM, AWS Lambda Python, air-gapped containers)

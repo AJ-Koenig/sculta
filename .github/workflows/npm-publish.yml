@@ -25,6 +25,18 @@ jobs:
       - name: Build and optimize wasm/sculta.wasm from source
         run: npm run build:wasm && ls -lh wasm/sculta.wasm
       - run: npm test
+      # Never publish two different builds under one version (#372): the release tag must
+      # equal package.json/Cargo.toml, and that version must not already be on npm.
+      - name: Check release tag matches an unpublished package version
+        if: github.event_name == 'release'
+        run: |
+          v=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME#v}" != "$v" ]; then
+            echo "::error::release tag $GITHUB_REF_NAME does not match package.json version $v"; exit 1
+          fi
+          if npm view "sculta-3d@$v" version >/dev/null 2>&1; then
+            echo "::error::sculta-3d@$v is already on npm; bump the version before releasing"; exit 1
+          fi
       - run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
