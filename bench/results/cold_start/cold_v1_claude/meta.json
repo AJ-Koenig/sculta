@@ -1,0 +1,49 @@
+{
+  "tag": "cold_v1_claude",
+  "backend": "claude-code",
+  "models": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5",
+    "claude-opus-5-5"
+  ],
+  "arms": [
+    "sculta",
+    "bpy"
+  ],
+  "reps": 1,
+  "reasoning": "low",
+  "temperature": 0.0,
+  "props_sha256": "28e750218117aae4e1e65c36eb2e3adaa7d249d7e2fd5a704be7c56d652cb526",
+  "sculta": {
+    "path": "target/release/sculta built at 651469a (feat/error-fix-hints, #366)",
+    "version": "sculta 0.4.6",
+    "fix_hints_present": true,
+    "probe_fix": [
+      "box(1,2,3);"
+    ]
+  },
+  "blender": "/Applications/Blender.app/Contents/MacOS/Blender",
+  "max_attempts": 3,
+  "max_tool_calls": 16,
+  "started": "2026-12-09T14:31:37",
+  "overhead": {
+    "claude-haiku-5-5": {
+      "model": "claude-haiku-5-5",
+      "first_call_prompt_tokens": 2593,
+      "per_call_overhead": 2557,
+      "reply": "DONE"
+    },
+    "claude-sonnet-5-5": {
+      "model": "claude-sonnet-5-5",
+      "first_call_prompt_tokens": 2572,
+      "per_call_overhead": 2536,
+      "reply": "DONE"
+    },
+    "claude-opus-5-5": {
+      "model": "claude-opus-5-5",
+      "first_call_prompt_tokens": 2449,
+      "per_call_overhead": 2413,
+      "reply": "DONE"
+    }
+  }
+}

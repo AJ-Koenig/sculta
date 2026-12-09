@@ -1,0 +1,130 @@
+{
+ "summary": {
+  "key": "bpy__claude-haiku-5-5__hinge_leaf__r0",
+  "arm": "bpy",
+  "model": "claude-haiku-5-5",
+  "prop": "hinge_leaf",
+  "category": "mechanical",
+  "rep": 0,
+  "first_try_pass": true,
+  "pass_within_3": true,
+  "passed_attempt": 1,
+  "attempts": 1,
+  "api_calls": 1,
+  "tool_calls": 1,
+  "nudges": 0,
+  "total_tokens": 3213,
+  "prompt_tokens": 3208,
+  "completion_tokens": 5,
+  "reasoning_tokens": 0,
+  "doc_tokens": 0,
+  "error_tokens": 0,
+  "tool_output_tokens": 98,
+  "cost_usd": 0.0,
+  "read_docs": false,
+  "end_reason": "passed",
+  "api_error": null,
+  "first_attempt_exec_ok": true,
+  "first_fail_category": null,
+  "first_attempt_idioms": [],
+  "first_error_line": "",
+  "unknown_names": [],
+  "fix_hints_shown": 0,
+  "fix_hints_adopted": 0,
+  "last_iou": 0.9902
+ },
+ "prompt": {
+  "system": "You are a coding agent with a `bash` tool. Your working directory is an empty scratch folder. Do the task, then reply DONE.",
+  "user": "Model one leaf of a door hinge as a single solid (Z-up, metres). A flat leaf plate spans X in [-1.0, 1.0], Y in [0.0, 1.0], Z in [0.0, 0.1]. Along its Y=0 edge runs a knuckle: a cylinder along the X axis, radius 0.15, axis at Y=0, Z=0.15, spanning X in [-1.0, 1.0], unioned with the plate. A pin bore of radius 0.06 runs through the full length of the knuckle along its axis. Three screw through-holes of radius 0.08 go through the plate along Z at (X, Y) = (-0.6, 0.6), (0.0, 0.6) and (0.6, 0.6). Result: one watertight manifold mesh spanning X in [-1.0, 1.0], Y in [-0.15, 1.0], Z in [0.0, 0.3].\n\nBuild this with a headless Blender Python (bpy) script; Blender 5.3 is on PATH as `blender`. Write the script to model.py and run it with `blender --background --factory-startup --python model.py`. The script must export the finished solid to model.glb in the current directory (glTF binary, Z-up: export_yup=False); the grader reads that file. Reply DONE when the model is finished."
+ },
+ "attempts": [
+  {
+   "index": 1,
+   "argv": [
+    "--background",
+    "--factory-startup",
+    "--python",
+    "/tmp/hinge_build/model.py"
+   ],
+   "runs_in_call": 1,
+   "script": "import bpy, math, bmesh\n\ndef clear():\n    bpy.ops.object.select_all(action='SELECT')\n    bpy.ops.object.delete()\n\ndef apply(obj):\n    bpy.context.view_layer.objects.active = obj\n    obj.select_set(True)\n    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)\n    obj.select_set(False)\n\ndef boolean(target, cutter, op):\n    m = target.modifiers.new(name=\"bool\", type='BOOLEAN')\n    m.operation = op\n    m.object = cutter\n    m.solver = 'EXACT'\n    bpy.context.view_layer.objects.active = target\n    target.select_set(True)\n    bpy.ops.object.modifier_apply(modifier=m.name)\n    target.select_set(False)\n    bpy.data.objects.remove(cutter, do_unlink=True)\n\nclear()\n\n# Leaf plate: X[-1,1] Y[0,1] Z[0,0.1]\nbpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, 0.5, 0.05))\nplate = bpy.context.active_object\nplate.name = \"Plate\"\nplate.scale = (2.0, 1.0, 0.1)\napply(plate)\n\n# Knuckle: cylinder along X, radius 0.15, axis at Y=0, Z=0.15, X[-1,1]\nbpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=0.15, depth=2.0,\n                                    location=(0, 0, 0.15),\n                                    rotation=(0, math.pi / 2, 0))\nknuckle = bpy.context.active_object\nknuckle.name = \"Knuckle\"\napply(knuckle)\n\n# Union plate + knuckle\nboolean(plate, knuckle, 'UNION')\nleaf = plate\n\n# Pin bore: radius 0.06 through full knuckle length along X axis\nbpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.06, depth=2.4,\n                                    location=(0, 0, 0.15),\n                                    rotation=(0, math.pi / 2, 0))\nbore = bpy.context.active_object\nbore.name = \"Bore\"\napply(bore)\nboolean(leaf, bore, 'DIFFERENCE')\n\n# Three screw through-holes along Z, radius 0.08\nfor x in (-0.6, 0.0, 0.6):\n    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.08, depth=1.0,\n                                        location=(x, 0.6, 0.05))\n    hole = bpy.context.active_object\n    hole.name = \"Screw\"\n    apply(hole)\n    boolean(leaf, hole, 'DIFFERENCE')\n\nleaf.name = \"HingeLeaf\"\nbpy.ops.object.select_all(action='DESELECT')\nleaf.select_set(True)\nbpy.context.view_layer.objects.active = leaf\n\n# Verify manifold + bounds\nme = leaf.data\nbm = bmesh.new()\nbm.from_mesh(me)\nnonman = [e for e in bm.edges if not e.is_manifold]\nbm.free()\nxs = [v.co.x for v in me.vertices]; ys = [v.co.y for v in me.vertices]; zs = [v.co.z for v in me.vertices]\nprint(\"BOUNDS\", min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))\nprint(\"NONMANIFOLD_EDGES\", len(nonman), \"VERTS\", len(me.vertices), \"FACES\", len(me.polygons))\n\nbpy.ops.export_scene.gltf(filepath=\"model.glb\", export_format='GLB',\n                          use_selection=True, export_yup=False)\nprint(\"EXPORTED model.glb\")\n",
+   "rc": 0,
+   "stdout": "BOUNDS -1.0 1.0 -0.15000000596046448 1.0 -4.470348358154297e-08 0.30000007152557373\nNONMANIFOLD_EDGES 0 VERTS 724 FACES 354\nINFO Draco is available, use library at /Applications/Blender.app/Contents/Resources/lib/libbf_intern_draco_bridge.dylib\nINFO MeshOptimizer is available, use library at /Applications/Blender.app/Contents/Resources/lib/libbf_intern_meshopt_bridge.dylib\n07:09:51 | INFO: Starting glTF 2.0 export\n07:09:51 | INFO: Extracting primitive: Cube.001\n07:09:51 | INFO: Primitives created: 1\n07:09:51 | INFO: Finished glTF 2.0 export in 0.044835805892944336 s\n\nEXPORTED model.glb\nBlender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:31:21)\n\nBlender quit\n",
+   "stderr": "",
+   "exec_ok": true,
+   "grade_diag": "",
+   "grade": {
+    "graded": true,
+    "passed": true,
+    "fail_reasons": [],
+    "iou": 0.9902,
+    "chamfer": 0.01973,
+    "bbox_err": 0.0,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -1.0,
+      -0.15000000596046448,
+      -4.470348358154297e-08
+     ],
+     [
+      1.0,
+      1.0,
+      0.30000007152557373
+     ]
+    ]
+   },
+   "passed": true,
+   "fix_hints": []
+  }
+ ],
+ "log": [
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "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"
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01C9q5QAR4vBL7U3wijvgQz2",
+     "name": "Bash",
+     "input": {
+      "command": "mkdir -p /tmp/hinge_build && cd /private/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_hwt0uxs4/work && cat > /tmp/hinge_build/model.py <<'EOF'\nimport bpy, math, bmesh\n\ndef clear():\n    bpy.ops.object.select_all(action='SELECT')\n    bpy.ops.object.delete()\n\ndef apply(obj):\n    bpy.context.view_layer.objects.active = obj\n    obj.select_set(True)\n    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)\n    obj.select_set(False)\n\ndef boolean(target, cutter, op):\n    m = target.modifiers.new(name=\"bool\", type='BOOLEAN')\n    m.operation = op\n    m.object = cutter\n    m.solver = 'EXACT'\n    bpy.context.view_layer.objects.active = target\n    target.select_set(True)\n    bpy.ops.object.modifier_apply(modifier=m.name)\n    target.select_set(False)\n    bpy.data.objects.remove(cutter, do_unlink=True)\n\nclear()\n\n# Leaf plate: X[-1,1] Y[0,1] Z[0,0.1]\nbpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, 0.5, 0.05))\nplate = bpy.context.active_object\nplate.name = \"Plate\"\nplate.scale = (2.0, 1.0, 0.1)\napply(plate)\n\n# Knuckle: cylinder along X, radius 0.15, axis at Y=0, Z=0.15, X[-1,1]\nbpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=0.15, depth=2.0,\n                                    location=(0, 0, 0.15),\n                                    rotation=(0, math.pi / 2, 0))\nknuckle = bpy.context.active_object\nknuckle.name = \"Knuckle\"\napply(knuckle)\n\n# Union plate + knuckle\nboolean(plate, knuckle, 'UNION')\nleaf = plate\n\n# Pin bore: radius 0.06 through full knuckle length along X axis\nbpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.06, depth=2.4,\n                                    location=(0, 0, 0.15),\n                                    rotation=(0, math.pi / 2, 0))\nbore = bpy.context.active_object\nbore.name = \"Bore\"\napply(bore)\nboolean(leaf, bore, 'DIFFERENCE')\n\n# Three screw through-holes along Z, radius 0.08\nfor x in (-0.6, 0.0, 0.6):\n    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.08, depth=1.0,\n                                        location=(x, 0.6, 0.05))\n    hole = bpy.context.active_object\n    hole.name = \"Screw\"\n    apply(hole)\n    boolean(leaf, hole, 'DIFFERENCE')\n\nleaf.name = \"HingeLeaf\"\nbpy.ops.object.select_all(action='DESELECT')\nleaf.select_set(True)\nbpy.context.view_layer.objects.active = leaf\n\n# Verify manifold + bounds\nme = leaf.data\nbm = bmesh.new()\nbm.from_mesh(me)\nnonman = [e for e in bm.edges if not e.is_manifold]\nbm.free()\nxs = [v.co.x for v in me.vertices]; ys = [v.co.y for v in me.vertices]; zs = [v.co.z for v in me.vertices]\nprint(\"BOUNDS\", min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))\nprint(\"NONMANIFOLD_EDGES\", len(nonman), \"VERTS\", len(me.vertices), \"FACES\", len(me.polygons))\n\nbpy.ops.export_scene.gltf(filepath=\"model.glb\", export_format='GLB',\n                          use_selection=True, export_yup=False)\nprint(\"EXPORTED model.glb\")\nEOF\nblender --background --factory-startup --python /tmp/hinge_build/model.py 2>&1 | grep -E \"BOUNDS|NONMANIFOLD|EXPORTED|Error|error|Traceback\" ; ls -la model.glb",
+      "description": "Write and run Blender script to build hinge leaf"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1294,
+    "cache_read_input_tokens": 1912,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1294
+    },
+    "output_tokens": 5,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01C9q5QAR4vBL7U3wijvgQz2",
+   "command": "mkdir -p /tmp/hinge_build && cd /private/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_hwt0uxs4/work && cat > /tmp/hinge_build/model.py <<'EOF'\nimport bpy, math, bmesh\n\ndef clear():\n    bpy.ops.object.select_all(action='SELECT')\n    bpy.ops.object.delete()\n\ndef apply(obj):\n    bpy.context.view_layer.objects.active = obj\n    obj.select_set(True)\n    bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)\n    obj.select_set(False)\n\ndef boolean(target, cutter, op):\n    m = target.modifiers.new(name=\"bool\", type='BOOLEAN')\n    m.operation = op\n    m.object = cutter\n    m.solver = 'EXACT'\n    bpy.context.view_layer.objects.active = target\n    target.select_set(True)\n    bpy.ops.object.modifier_apply(modifier=m.name)\n    target.select_set(False)\n    bpy.data.objects.remove(cutter, do_unlink=True)\n\nclear()\n\n# Leaf plate: X[-1,1] Y[0,1] Z[0,0.1]\nbpy.ops.mesh.primitive_cube_add(size=1.0, location=(0, 0.5, 0.05))\nplate = bpy.context.active_object\nplate.name = \"Plate\"\nplate.scale = (2.0, 1.0, 0.1)\napply(plate)\n\n# Knuckle: cylinder along X, radius 0.15, axis at Y=0, Z=0.15, X[-1,1]\nbpy.ops.mesh.primitive_cylinder_add(vertices=96, radius=0.15, depth=2.0,\n                                    location=(0, 0, 0.15),\n                                    rotation=(0, math.pi / 2, 0))\nknuckle = bpy.context.active_object\nknuckle.name = \"Knuckle\"\napply(knuckle)\n\n# Union plate + knuckle\nboolean(plate, knuckle, 'UNION')\nleaf = plate\n\n# Pin bore: radius 0.06 through full knuckle length along X axis\nbpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.06, depth=2.4,\n                                    location=(0, 0, 0.15),\n                                    rotation=(0, math.pi / 2, 0))\nbore = bpy.context.active_object\nbore.name = \"Bore\"\napply(bore)\nboolean(leaf, bore, 'DIFFERENCE')\n\n# Three screw through-holes along Z, radius 0.08\nfor x in (-0.6, 0.0, 0.6):\n    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=0.08, depth=1.0,\n                                        location=(x, 0.6, 0.05))\n    hole = bpy.context.active_object\n    hole.name = \"Screw\"\n    apply(hole)\n    boolean(leaf, hole, 'DIFFERENCE')\n\nleaf.name = \"HingeLeaf\"\nbpy.ops.object.select_all(action='DESELECT')\nleaf.select_set(True)\nbpy.context.view_layer.objects.active = leaf\n\n# Verify manifold + bounds\nme = leaf.data\nbm = bmesh.new()\nbm.from_mesh(me)\nnonman = [e for e in bm.edges if not e.is_manifold]\nbm.free()\nxs = [v.co.x for v in me.vertices]; ys = [v.co.y for v in me.vertices]; zs = [v.co.z for v in me.vertices]\nprint(\"BOUNDS\", min(xs), max(xs), min(ys), max(ys), min(zs), max(zs))\nprint(\"NONMANIFOLD_EDGES\", len(nonman), \"VERTS\", len(me.vertices), \"FACES\", len(me.polygons))\n\nbpy.ops.export_scene.gltf(filepath=\"model.glb\", export_format='GLB',\n                          use_selection=True, export_yup=False)\nprint(\"EXPORTED model.glb\")\nEOF\nblender --background --factory-startup --python /tmp/hinge_build/model.py 2>&1 | grep -E \"BOUNDS|NONMANIFOLD|EXPORTED|Error|error|Traceback\" ; ls -la model.glb",
+   "output": "BOUNDS -1.0 1.0 -0.15000000596046448 1.0 -4.470348358154297e-08 0.30000007152557373\nNONMANIFOLD_EDGES 0 VERTS 724 FACES 354\nEXPORTED model.glb\n-rw-r--r--@ 1 <user>  staff  76684 Dec  9 07:09 model.glb"
+  },
+  {
+   "type": "result",
+   "result": {},
+   "stderr": "\n[harness] episode over"
+  }
+ ]
+}

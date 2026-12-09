@@ -1,0 +1,129 @@
+{
+ "summary": {
+  "key": "bpy__claude-sonnet-5-5__dovetail_slide__r0",
+  "arm": "bpy",
+  "model": "claude-sonnet-5-5",
+  "prop": "dovetail_slide",
+  "category": "mechanical",
+  "rep": 0,
+  "first_try_pass": true,
+  "pass_within_3": true,
+  "passed_attempt": 1,
+  "attempts": 1,
+  "api_calls": 1,
+  "tool_calls": 1,
+  "nudges": 0,
+  "total_tokens": 3190,
+  "prompt_tokens": 3187,
+  "completion_tokens": 3,
+  "reasoning_tokens": 0,
+  "doc_tokens": 0,
+  "error_tokens": 0,
+  "tool_output_tokens": 68,
+  "cost_usd": 0.0,
+  "read_docs": false,
+  "end_reason": "passed",
+  "api_error": null,
+  "first_attempt_exec_ok": true,
+  "first_fail_category": null,
+  "first_attempt_idioms": [],
+  "first_error_line": "",
+  "unknown_names": [],
+  "fix_hints_shown": 0,
+  "fix_hints_adopted": 0,
+  "last_iou": 1.0
+ },
+ "prompt": {
+  "system": "You are a coding agent with a `bash` tool. Your working directory is an empty scratch folder. Do the task, then reply DONE.",
+  "user": "Model a dovetail slide block as a single solid (Z-up, metres). Block: X in [-1.0, 1.0], Y in [-0.6, 0.6], Z in [0.0, 0.6]. A dovetail groove runs the full X length along the top face, centred on Y=0: its cross-section (in the YZ plane) is a trapezoid that is 0.4 wide at the top face (Y in [-0.2, 0.2] at Z=0.6) and widens to 0.7 at its floor (Y in [-0.35, 0.35] at Z=0.3). Two mounting through-holes of radius 0.1 run along Z from the groove floor to the bottom face at (X, Y) = (-0.7, 0) and (0.7, 0). Result: one watertight manifold mesh spanning X in [-1.0, 1.0], Y in [-0.6, 0.6], Z in [0.0, 0.6].\n\nBuild this with a headless Blender Python (bpy) script; Blender 5.3 is on PATH as `blender`. Write the script to model.py and run it with `blender --background --factory-startup --python model.py`. The script must export the finished solid to model.glb in the current directory (glTF binary, Z-up: export_yup=False); the grader reads that file. Reply DONE when the model is finished."
+ },
+ "attempts": [
+  {
+   "index": 1,
+   "argv": [
+    "--background",
+    "--factory-startup",
+    "--python",
+    "model.py"
+   ],
+   "runs_in_call": 1,
+   "script": "import bpy, bmesh\npts=[(-0.6,0),(0.6,0),(0.6,0.6),(0.2,0.6),(0.35,0.3),(-0.35,0.3),(-0.2,0.6),(-0.6,0.6)]\nme=bpy.data.meshes.new(\"b\"); ob=bpy.data.objects.new(\"model\",me)\nbpy.context.collection.objects.link(ob)\nbm=bmesh.new()\nvs=[bm.verts.new((-1,y,z)) for y,z in pts]\nf=bm.faces.new(vs)\nr=bmesh.ops.extrude_face_region(bm,geom=[f])\nnv=[v for v in r['geom'] if isinstance(v,bmesh.types.BMVert)]\nbmesh.ops.translate(bm,vec=(2,0,0),verts=nv)\nbmesh.ops.recalc_face_normals(bm,faces=bm.faces)\nbm.to_mesh(me); bm.free()\nbpy.context.view_layer.objects.active=ob\nfor x in (-0.7,0.7):\n    bpy.ops.mesh.primitive_cylinder_add(radius=0.1,depth=0.5,location=(x,0,0.15),vertices=64)\n    c=bpy.context.active_object  # z from -0.1 to 0.4 crosses floor at 0.3\n    m=ob.modifiers.new(\"d\",\"BOOLEAN\"); m.operation='DIFFERENCE'; m.object=c; m.solver='EXACT'\n    bpy.context.view_layer.objects.active=ob\n    bpy.ops.object.modifier_apply(modifier=\"d\")\n    bpy.data.objects.remove(c)\nbpy.ops.object.select_all(action='DESELECT'); ob.select_set(True)\nbpy.ops.export_scene.gltf(filepath=\"model.glb\",export_format='GLB',export_yup=False,use_selection=True)\n",
+   "rc": 0,
+   "stdout": "INFO Draco is available, use library at /Applications/Blender.app/Contents/Resources/lib/libbf_intern_draco_bridge.dylib\nINFO MeshOptimizer is available, use library at /Applications/Blender.app/Contents/Resources/lib/libbf_intern_meshopt_bridge.dylib\n07:14:50 | INFO: Starting glTF 2.0 export\n07:14:50 | INFO: Extracting primitive: b\n07:14:50 | INFO: Primitives created: 1\n07:14:50 | INFO: Finished glTF 2.0 export in 0.00870203971862793 s\n\nBlender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:31:21)\n\nBlender quit\n",
+   "stderr": "",
+   "exec_ok": true,
+   "grade_diag": "",
+   "grade": {
+    "graded": true,
+    "passed": true,
+    "fail_reasons": [],
+    "iou": 1.0,
+    "chamfer": 0.02483,
+    "bbox_err": 0.0,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -1.0,
+      -0.6000000238418579,
+      0.0
+     ],
+     [
+      1.0,
+      0.6000000238418579,
+      0.6000000238418579
+     ]
+    ]
+   },
+   "passed": true,
+   "fix_hints": []
+  }
+ ],
+ "log": [
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQS+AkKEAgUGAI4AUIIdGhpbmtpbmcSDC5FEXjaabRIcy+SRRoMAQqTFfXtC3MCbQgLIjDJqqO6H7dqjwpL2PcBiXDz0vXFyvI+pB+6AXgb/XAELSXuEWNGi9A9z9oKRSvlYiQqlQlXUU2gU5pC5Q9AKcEXxg/qtFQFFUnn88+kRkSe0c8BBGlW4/QJNF6JqBdq5yVQsqgETAjyjvEyLzavBbx+zMWxupOaivx7aWj679y/dNok4Cw/+4N5cW7W/4QnCw+Q8Ix1TgsX7e7cec8Pbvx/vuBHZK3yQq7fxLoeqfVndyvCUZuDwkVMLTlmAcmiSVAX8wfp/sNSHVdo35Y+0+WU8UF5HiICtr5xYmOVFI/MedOJXSHOUjgquLwzLjPw2oR8bKOYFK3CNbYxwXaf3h1pNWoEbxM9qQDt0rFAkYO/FfyaMxmAiTcjGHQb3VeJaxxsUBx+drVJAny1YUqlaF/OFD4S5ALIJWKHed5U4fGtqGZxlVGQpUwZJC85XG4rM8PALKUnM6QOVi3PGI5nURe7E+7QedfOIQgxgCgsZaDUeIptwkQCGuk9e3ChE5TS/WYnb6QmxcUfLnKnWosOABPw0lqvyZCEZ9Aw13R3ydp48mCip9EGJtuPXMSgUpVzOZXBJYLLxBsEpZmQ52ZJqpiRNOGe5v1EVgzeHdjZN464AvNUlsfnr/H1cQkdlkouLx0W0j7Sh/g+K3JVIjOtdgLb/uQfct2nypOGnR0/vgcEQxMjKfiddtRhxeIqjFNQ8qTp9IUIFMAJkyshXzxgyO50J9jQ814cHJ5IiZ05G328ty66mtmrqKvvtxkitLiGptuI2HtcxWeMdEHE+hcQ37SFUto8wye9VR9Heoy3TGFpYoCEurVuhCbeseE8eMrcsKzIVYzfOpOuljzcCbVZQUcR4k6k50ZknhY0FXC0sG9ZEd/ZPfOtTIVH8Q7IdcxxsCQMvf9Mqa/X4bM0jEDISrZtTD7YTB/AF+dKS761wuBW8yMQ2WcYn7Iu2Um0azoPcdTitQ00mpDQ4gC+6+Hmjyk0Wq7gbIgT+L11C26l31cbl0mwISdt7EflxFE71vI6Vx6GUyBNe7ftFc1MnriLq2kePyccE/TSL1SrBWSj0J4yy3PiSeMmxEcrwbJ94cH2HQRPzIMMfBSXTghiPlJYek5L7t76/nAbNBv9V7pNzIu0hRwevpQL+brUFj6N5CiNo7t2uLIICqakItR7qCs/QV9JM0v7AgbbYEurPE0PRZCbP2+0p6+poB+p/SptjkBx5oVY3RfpSFpgSvwqeQqqbf76CXVMmJDB6EDefzQNVFgRuqJWHc9D0WFCLssY+cVB1ILaymxclizhx32OTHH9kd0SGReHM4GC81uPcPq6tZzlh60eKep6DI5Nbu8sJiNB9mCBQc4ECviByXkPCGlwnIcw3jdaOeXhYOfpyScKIYJ3jkhriuYjopK0K5gehCVVWIjbwa94UfxBaCQwQtKn7Ev9hbqE4sMwPQMlcCP73GDuiaEv+DJWeiztUcXyYDaZRwuQTW5uktFDgBXDVntbLMzNhMn+HD3eEc7lo535dg+6ej1ng/6aXVSJzD3j/Wm3pIvJpkEwfU4bJGHKLvBm4W1+Okaw542ouHXbQE0im43MwVsBiA9H97cs0rveHVynIv9x7FmdP77dVbUhrPnCY7e11UcfpSiyuPoYAQ=="
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01WgSSmAe7qQAikYZAL9Az27",
+     "name": "Bash",
+     "input": {
+      "command": "cat > model.py <<'EOF'\nimport bpy, bmesh\npts=[(-0.6,0),(0.6,0),(0.6,0.6),(0.2,0.6),(0.35,0.3),(-0.35,0.3),(-0.2,0.6),(-0.6,0.6)]\nme=bpy.data.meshes.new(\"b\"); ob=bpy.data.objects.new(\"model\",me)\nbpy.context.collection.objects.link(ob)\nbm=bmesh.new()\nvs=[bm.verts.new((-1,y,z)) for y,z in pts]\nf=bm.faces.new(vs)\nr=bmesh.ops.extrude_face_region(bm,geom=[f])\nnv=[v for v in r['geom'] if isinstance(v,bmesh.types.BMVert)]\nbmesh.ops.translate(bm,vec=(2,0,0),verts=nv)\nbmesh.ops.recalc_face_normals(bm,faces=bm.faces)\nbm.to_mesh(me); bm.free()\nbpy.context.view_layer.objects.active=ob\nfor x in (-0.7,0.7):\n    bpy.ops.mesh.primitive_cylinder_add(radius=0.1,depth=0.5,location=(x,0,0.15),vertices=64)\n    c=bpy.context.active_object  # z from -0.1 to 0.4 crosses floor at 0.3\n    m=ob.modifiers.new(\"d\",\"BOOLEAN\"); m.operation='DIFFERENCE'; m.object=c; m.solver='EXACT'\n    bpy.context.view_layer.objects.active=ob\n    bpy.ops.object.modifier_apply(modifier=\"d\")\n    bpy.data.objects.remove(c)\nbpy.ops.object.select_all(action='DESELECT'); ob.select_set(True)\nbpy.ops.export_scene.gltf(filepath=\"model.glb\",export_format='GLB',export_yup=False,use_selection=True)\nEOF\nblender --background --factory-startup --python model.py 2>&1 | tail -3; ls -la model.glb"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1273,
+    "cache_read_input_tokens": 1912,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1273
+    },
+    "output_tokens": 3,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01WgSSmAe7qQAikYZAL9Az27",
+   "command": "cat > model.py <<'EOF'\nimport bpy, bmesh\npts=[(-0.6,0),(0.6,0),(0.6,0.6),(0.2,0.6),(0.35,0.3),(-0.35,0.3),(-0.2,0.6),(-0.6,0.6)]\nme=bpy.data.meshes.new(\"b\"); ob=bpy.data.objects.new(\"model\",me)\nbpy.context.collection.objects.link(ob)\nbm=bmesh.new()\nvs=[bm.verts.new((-1,y,z)) for y,z in pts]\nf=bm.faces.new(vs)\nr=bmesh.ops.extrude_face_region(bm,geom=[f])\nnv=[v for v in r['geom'] if isinstance(v,bmesh.types.BMVert)]\nbmesh.ops.translate(bm,vec=(2,0,0),verts=nv)\nbmesh.ops.recalc_face_normals(bm,faces=bm.faces)\nbm.to_mesh(me); bm.free()\nbpy.context.view_layer.objects.active=ob\nfor x in (-0.7,0.7):\n    bpy.ops.mesh.primitive_cylinder_add(radius=0.1,depth=0.5,location=(x,0,0.15),vertices=64)\n    c=bpy.context.active_object  # z from -0.1 to 0.4 crosses floor at 0.3\n    m=ob.modifiers.new(\"d\",\"BOOLEAN\"); m.operation='DIFFERENCE'; m.object=c; m.solver='EXACT'\n    bpy.context.view_layer.objects.active=ob\n    bpy.ops.object.modifier_apply(modifier=\"d\")\n    bpy.data.objects.remove(c)\nbpy.ops.object.select_all(action='DESELECT'); ob.select_set(True)\nbpy.ops.export_scene.gltf(filepath=\"model.glb\",export_format='GLB',export_yup=False,use_selection=True)\nEOF\nblender --background --factory-startup --python model.py 2>&1 | tail -3; ls -la model.glb",
+   "output": "Blender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:31:21)\n\nBlender quit\n-rw-r--r--@ 1 <user>  staff  30356 Dec  9 07:14 model.glb"
+  },
+  {
+   "type": "result",
+   "result": {},
+   "stderr": "\n[harness] episode over"
+  }
+ ]
+}

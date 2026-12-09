@@ -1,0 +1,213 @@
+{
+ "summary": {
+  "key": "sculta__claude-haiku-5-5__snowman__r0",
+  "arm": "sculta",
+  "model": "claude-haiku-5-5",
+  "prop": "snowman",
+  "category": "organic",
+  "rep": 0,
+  "first_try_pass": true,
+  "pass_within_3": true,
+  "passed_attempt": 1,
+  "attempts": 1,
+  "api_calls": 3,
+  "tool_calls": 3,
+  "nudges": 0,
+  "total_tokens": 15695,
+  "prompt_tokens": 15663,
+  "completion_tokens": 32,
+  "reasoning_tokens": 0,
+  "doc_tokens": 2242,
+  "error_tokens": 0,
+  "tool_output_tokens": 2350,
+  "cost_usd": 0.0,
+  "read_docs": true,
+  "end_reason": "passed",
+  "api_error": null,
+  "first_attempt_exec_ok": true,
+  "first_fail_category": null,
+  "first_attempt_idioms": [],
+  "first_error_line": "",
+  "unknown_names": [],
+  "fix_hints_shown": 0,
+  "fix_hints_adopted": 0,
+  "last_iou": 0.9933
+ },
+ "prompt": {
+  "system": "You are a coding agent with a `bash` tool. Your working directory is an empty scratch folder. Do the task, then reply DONE.",
+  "user": "Model a snowman as a single solid (Z-up, metres), centred on the Z axis and standing on Z=0. Three spheres unioned together: bottom radius 0.5 centred at (0, 0, 0.5); middle radius 0.35 centred at (0, 0, 1.3); head radius 0.22 centred at (0, 0, 1.85). A carrot nose: a cone along +X with base radius 0.05 at X=0.15 and its tip at X=0.42, on the axis Y=0, Z=1.85, unioned with the head. Result: one watertight manifold mesh spanning X in [-0.5, 0.5], Y in [-0.5, 0.5], Z in [0.0, 2.07].\n\nBuild this with Sculta-Pipe, the scripting language of the `sculta` command-line tool (already on PATH). Write the script to model.sculta and run it with `sculta eval --strict < model.sculta`. The grader exports your result with `sculta eval --strict --out model.glb < model.sculta`. Reply DONE when the model is finished."
+ },
+ "attempts": [
+  {
+   "index": 1,
+   "argv": [
+    "eval",
+    "--strict"
+   ],
+   "runs_in_call": 1,
+   "script": "body = sphere(0.5, at=(0,0,0.5))\n    | add(sphere(0.35, at=(0,0,1.3)))\n    | add(sphere(0.22, at=(0,0,1.85)))\n    | add(cone(0.05, 0.0, 0.27, at=(0.15,0,1.85), rot=(0,90,0)))\n",
+   "rc": 0,
+   "stdout": "OK [59.44ms] parts=1\n- body: V=1378 F=2752 WT=ok NM=0 B=0 g=0 vol=0.734 bbox=[-0.50,-0.50,0.00]..[0.50,0.50,2.07] size=[1.00,1.00,2.07]\n  tags: side(32) surface(2720)\ndiff: +body (vol=0.734)\n",
+   "stderr": "",
+   "exec_ok": true,
+   "grade_diag": "OK [53.80ms] parts=1\n- body: V=1378 F=2752 WT=ok NM=0 B=0 g=0 vol=0.734 bbox=[-0.50,-0.50,0.00]..[0.50,0.50,2.07] size=[1.00,1.00,2.07]\n  tags: side(32) surface(2720)\ndiff: +body (vol=0.734)",
+   "grade": {
+    "graded": true,
+    "passed": true,
+    "fail_reasons": [],
+    "iou": 0.9933,
+    "chamfer": 0.01765,
+    "bbox_err": 0.0,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -0.5,
+      -0.5,
+      0.0
+     ],
+     [
+      0.5,
+      0.5,
+      2.069999933242798
+     ]
+    ]
+   },
+   "passed": true,
+   "fix_hints": []
+  }
+ ],
+ "log": [
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQS3wUKEAgUGAI4AUIIdGhpbmtpbmcSDF1+BRMk0YgJajzw+xoMQSWmyriwUjFNxFrEIjBhJtuYIY4ClDpYL/siFr60F93J9iuzOej7HR+HqF/6ng6CLZleSlCb23Atksgb4Toq/AQD+v9rtB4/mMaDusoNIOjesZxUH1J0UCFg5nIqH1oAy6sojVjIQpZP99hNei0HaX30kl7P1GEwnd3QAQoDBsmleNCHy4XXsLJcc9NNVU2uuO68fihjYbeM7zZvMT4dpOMpoDCi5ZF26OdG2NZufPx7zXzE9MExl1k2gUZW5vXwMaWL25BZjvU09ZqMG/mdgLEbO9BLB6nPO6k3M0j06MzV++muq1Vy+U/svOy3VGJkZQybsLipqt907bkns97Re3Q3u3Z5Sii5Ys/xfwoHRPQpqjZMuOlrGTUiideP5CpzZm8H47ZKjARiJPJiTy0n/Bpt2DGyz6x45WuTycgnZUJDx2x8k2HYwjiqm8ZgHa9TVp5N33ueKdkOn+KFxv/omITRz+tCFpZNqew+Sydml8yUuvA81Ldrz6040Iq6TeQUgk2axHxNIRt+rDqX8fWXdvozGlD1O3eOZNx/T7K/EMRWRKwmEZabtVmxm3zQ7dfZyaTuAyB5lt88W+ms79LdHukRMXYauzLDosAi9V3lP5n7c2m9Mv94kxbztBaLwmcpfOT0G/vJrjImkpwE3kTX8gDHtdErH4tkYED27xT7vNALvoWsinUqUrQagsRkhDw0MiERYkuhlBKF0CF3AZQMcoZj4HKdCcuS3sBKacxrZGWpIVGLUa84uv4SzLsPYlnl1XrgTp53VHBCYi7OmDweHhXzE4qAzGLKruo60QNAxs+l5lZRFXxsxU8gyK32bcQ3Cjs30kJqW9u1ciuuiq2ycnJlzBnTRF1jBSnjQqEuyU11afr1AcPC0I7hhru8uV0nR7pvalxuHl/Xc/tccEnxA2nmQPaOP/cpUiXMvFgYAQ=="
+    },
+    {
+     "type": "text",
+     "text": "I'll check the `sculta` CLI and its language docs before writing the script."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01XZmNkT8hitAbqH5mxyThVM",
+     "name": "Bash",
+     "input": {
+      "command": "which sculta; sculta --help 2>&1 | head -50; sculta help 2>&1 | head -80",
+      "description": "Inspect sculta CLI help"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1213,
+    "cache_read_input_tokens": 1912,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1213
+    },
+    "output_tokens": 8,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "toolu_01DPCuqN3ZMMWfZbF9qqfcW8",
+     "name": "Bash",
+     "input": {
+      "command": "sculta spec 2>&1 | head -300",
+      "description": "Read the Sculta-Pipe language spec"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2613,
+    "cache_read_input_tokens": 3125,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 2613
+    },
+    "output_tokens": 16,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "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"
+    },
+    {
+     "type": "text",
+     "text": "The spec gives the primitive and boolean syntax. I'll write a first draft, then check the bounds against the required box."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01PX15ScNyjNfW2sr45W2fZB",
+     "name": "Bash",
+     "input": {
+      "command": "mkdir -p /private/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_mko8f6q3/work && cd /private/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_mko8f6q3/work && cat > model.sculta <<'EOF'\nbody = sphere(0.5, at=(0,0,0.5))\n    | add(sphere(0.35, at=(0,0,1.3)))\n    | add(sphere(0.22, at=(0,0,1.85)))\n    | add(cone(0.05, 0.0, 0.27, at=(0.15,0,1.85), rot=(0,90,0)))\nEOF\nsculta eval --strict < model.sculta; echo \"exit=$?\"",
+      "description": "Write draft model script and run strict eval"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1056,
+    "cache_read_input_tokens": 5738,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1056
+    },
+    "output_tokens": 8,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01XZmNkT8hitAbqH5mxyThVM",
+   "command": "which sculta; sculta --help 2>&1 | head -50; sculta help 2>&1 | head -80",
+   "output": "/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_mko8f6q3/shims/sculta\nsculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed\nsculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01DPCuqN3ZMMWfZbF9qqfcW8",
+   "command": "sculta spec 2>&1 | head -300",
+   "output": "Sculta-Pipe (Z-up, watertight, default m; scalars persist):\nname = expr | op (multi-line |; _tmp local; del(\"name\"); def f(a=1)=expr; [e for i in range(n)] (a mesh list pipes as its union; add/cut/union([..])); math +-*/ sqrt sin cos tan asin acos atan atan2 abs pi; last exports; pass --scene (CLI) or scene=true (MCP) to export/render ALL parts).\nPrims (at=(x,y,z)|[...], z0=Z, rot=(rx,ry,rz)):\nbox(sx,sy,sz) cyl(r,h,segs=32,axis=z) [6:k*60deg] cone(r0,r1,h,segs=32) sphere(r,segs=32,rings=) torus(R,r,segs=32,rings=) pipe(ro,ri,h)\nrevolve([(r,z),...],segs=32) extrude2d([(x,y),...],z0,z1,holes=) loft([(z,[(x,y),...]),...],t=0) sheet([[(x,y,z),...],...],t=0.02,closed=false) gear(z,m=,h=,bore=)\narc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r1,pitch,turns) text3d(\"T\",height=,depth=)\nOps (| or op(m,...); add/cut take at=):\nadd(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=z) shell(t,open_top=true) subsurf(levels=1,crease=false)\nbevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]\nmove(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)\nmat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units(\"mm\") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)\nTopics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst)"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01PX15ScNyjNfW2sr45W2fZB",
+   "command": "mkdir -p /private/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_mko8f6q3/work && cd /private/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_mko8f6q3/work && cat > model.sculta <<'EOF'\nbody = sphere(0.5, at=(0,0,0.5))\n    | add(sphere(0.35, at=(0,0,1.3)))\n    | add(sphere(0.22, at=(0,0,1.85)))\n    | add(cone(0.05, 0.0, 0.27, at=(0.15,0,1.85), rot=(0,90,0)))\nEOF\nsculta eval --strict < model.sculta; echo \"exit=$?\"",
+   "output": "OK [59.44ms] parts=1\n- body: V=1378 F=2752 WT=ok NM=0 B=0 g=0 vol=0.734 bbox=[-0.50,-0.50,0.00]..[0.50,0.50,2.07] size=[1.00,1.00,2.07]\n  tags: side(32) surface(2720)\ndiff: +body (vol=0.734)\nexit=0"
+  },
+  {
+   "type": "result",
+   "result": {},
+   "stderr": "\n[harness] episode over"
+  }
+ ]
+}

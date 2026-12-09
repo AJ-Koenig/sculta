@@ -1,0 +1,205 @@
+{
+ "summary": {
+  "key": "sculta__claude-opus-5-5__curved_horn__r0",
+  "arm": "sculta",
+  "model": "claude-opus-5-5",
+  "prop": "curved_horn",
+  "category": "organic",
+  "rep": 0,
+  "first_try_pass": true,
+  "pass_within_3": true,
+  "passed_attempt": 1,
+  "attempts": 1,
+  "api_calls": 3,
+  "tool_calls": 3,
+  "nudges": 0,
+  "total_tokens": 12971,
+  "prompt_tokens": 12941,
+  "completion_tokens": 30,
+  "reasoning_tokens": 0,
+  "doc_tokens": 1600,
+  "error_tokens": 0,
+  "tool_output_tokens": 1953,
+  "cost_usd": 0.0,
+  "read_docs": true,
+  "end_reason": "passed",
+  "api_error": null,
+  "first_attempt_exec_ok": true,
+  "first_fail_category": null,
+  "first_attempt_idioms": [],
+  "first_error_line": "",
+  "unknown_names": [],
+  "fix_hints_shown": 0,
+  "fix_hints_adopted": 0,
+  "last_iou": 0.942
+ },
+ "prompt": {
+  "system": "You are a coding agent with a `bash` tool. Your working directory is an empty scratch folder. Do the task, then reply DONE.",
+  "user": "Model a curved horn as a single solid (Z-up, metres). Its centreline is a quarter circle of radius 1.0 in the XZ plane (Y=0), centred at (1, 0, 0), starting at the origin pointing straight up (+Z) and ending at (1, 0, 1) pointing along +X. The cross-section is a circle perpendicular to the centreline whose radius tapers linearly with arc length from 0.3 at the base to 0 at the tip, so the horn ends in a sharp point at (1, 0, 1). The base is a flat disc of radius 0.3 in the plane Z=0. Result: one watertight manifold mesh spanning about X in [-0.3, 1.0], Y in [-0.3, 0.3], Z in [0.0, 1.02].\n\nBuild this with Sculta-Pipe, the scripting language of the `sculta` command-line tool (already on PATH). Write the script to model.sculta and run it with `sculta eval --strict < model.sculta`. The grader exports your result with `sculta eval --strict --out model.glb < model.sculta`. Reply DONE when the model is finished."
+ },
+ "attempts": [
+  {
+   "index": 1,
+   "argv": [
+    "eval",
+    "--strict",
+    "--json"
+   ],
+   "runs_in_call": 1,
+   "script": "prof = [(0.3*cos(2*pi*i/48), 0.3*sin(2*pi*i/48)) for i in range(48)]\npath = [(1-cos(pi/2*i/64), 0, sin(pi/2*i/64)) for i in range(65)]\nhorn = sweep(prof, path, scale_end=0.0)\n",
+   "rc": 0,
+   "stdout": "{\"ok\":true,\"elapsed_ms\":7.179083,\"parts\":{\"horn\":{\"verts\":3120,\"edges\":6192,\"faces\":3074,\"tris\":6236,\"euler\":2,\"genus\":0,\"watertight\":true,\"consistent_winding\":true,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"boundary_edges\":0,\"degenerate_faces\":0,\"nan_verts\":0,\"components\":1,\"signed_volume\":0.15537685709171947,\"volume\":0.15537685709171947,\"surface_area\":1.861752077240247,\"bbox_min\":[-0.2999774105517434,-0.3,-0.003681461485715613],\"bbox_max\":[1.0001840730742857,0.3,1.0307731842642485],\"size\":[1.3001614836260291,0.6,1.0344546457499642],\"tags\":{\"cap_end\":1,\"cap_start\":1,\"sweep\":3072}}},\"diff\":\"+horn (vol=0.155)\",\"warnings\":[],\"text\":\"OK [7.18ms] parts=1\\n- horn: V=3120 F=3074 WT=ok NM=0 B=0 g=0 vol=0.155 bbox=[-0.30,-0.30,-0.00]..[1.00,0.30,1.03] size=[1.30,0.60,1.03]\\n  tags: cap_end(1) cap_start(1) sweep(3072)\\ndiff: +horn (vol=0.155)\"}\n",
+   "stderr": "",
+   "exec_ok": true,
+   "grade_diag": "OK [9.56ms] parts=1\n- horn: V=3120 F=3074 WT=ok NM=0 B=0 g=0 vol=0.155 bbox=[-0.30,-0.30,-0.00]..[1.00,0.30,1.03] size=[1.30,0.60,1.03]\n  tags: cap_end(1) cap_start(1) sweep(3072)\ndiff: +horn (vol=0.155)",
+   "grade": {
+    "graded": true,
+    "passed": true,
+    "fail_reasons": [],
+    "iou": 0.942,
+    "chamfer": 0.01219,
+    "bbox_err": 0.0128,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -0.2999774217605591,
+      -0.30000001192092896,
+      -0.0036814615596085787
+     ],
+     [
+      1.0001840591430664,
+      0.30000001192092896,
+      1.0307731628417969
+     ]
+    ]
+   },
+   "passed": true,
+   "fix_hints": []
+  }
+ ],
+ "log": [
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "I need to learn the Sculta-Pipe language first."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01C52XxYJ6mJKZphvbRjz4zu",
+     "name": "Bash",
+     "input": {
+      "command": "sculta --help; sculta eval --help; ls $(dirname $(which sculta))",
+      "description": "Show sculta help"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1210,
+    "cache_read_input_tokens": 1796,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1210
+    },
+    "output_tokens": 6,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "toolu_01NPmtgfc4zsXyaWzk3mDRPs",
+     "name": "Bash",
+     "input": {
+      "command": "sculta spec; sculta spec --topic curves",
+      "description": "Show language spec"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1328,
+    "cache_read_input_tokens": 3006,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1328
+    },
+    "output_tokens": 16,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQSwgYKEAgUGAI4AUIIdGhpbmtpbmcSDDJhk7FFMr6M7oNbsRoMESErmpWSq4wQU8iCIjBGt54CDHB9ydUa9EKpPru8g18v4d53yg8wPGELnWxi60CoIKa8IaT0VGdepBp+/TUq3wWZNyn4XnZZHphGbjpvCD8yPyC1YmAl0pBBcSwIQDEPQyAsTzFTNHILhMg1cvQaJYFmvXbnzbMmxWhzXfShYz9ilmFu+5MmhFCae4aSOH0aacmIUGv9/BkzgKSC3YvaGGJJ2jHgeNMi+DcpJTu3l7Q32X7rEN2QkYoLH7eplHcgm6WkrKlF0vEeh+welcel4ISmgNpiKEVMSFoG544mWtouhDhmQxxldpO/aZ7rUbxXemXGQZEsZDNA2h3YBE0MSokTpDRMJFIGYNfIIMJ1H2fDfcd/PLxDWDj0M2vP17kxu+LnOo0HI1CF8ulvegob2oCkH9T7OH5YXSk2Mnaur3mFe972tu6g4OeZlqdedfJZfGfV4WtJHT+hPNKx6KHijWIE0YV1juPzN7Afti8FSM3uofK7drpAGHqPOy9g04LBoCnRfmyCLW22BZIl3ThXl4cyb+8Km88p/afk1hABeBw2/vWUBU18rZXNtK86IH/ZZeUR8ngCoJgXSv4T8RiT/OuD8X2RuF1wXrpf6uydfl93z/VyRLfMNO5iYJBP/2wo9nERRh3WCRUi6jGx5KeBxiSuCfAcKY50kZM6Jo9qIrlIZo87nqs3xlFFFlF3A+uCqEZNUcydrHPa32aR3LEAzoiyKDepn8OfOQTL88RwT5i1C1ugVBkWvJF6ECBD9lti6BkwwQqKeCxaZJfEwWXEnPBhWah9ZpEvw4o2s9U+Wx/xdYFIc7C5EamXqy+bSObE84CO7emoPsypRJrJ8Yr0Gjbjp7ohr+vG1TbdKIRZzSWZAfFUR69trZS+45nDfvWMBi9Mm2Ms72zT27yQThmXHDPR5Hi7KlaOijNjXAksGGd7jH7PwCcC66n/vtoFm0E84DO58btGFIv4SXL0HK9LvwaKenMad+RRewH8dbQ/n94XP8CWcEJk2tinHngWqEapw16DzuMnA+8cWFBqZpkg8eYnYh1Co3YbGHJPSK6sh/wYAQ=="
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01PCnT7Z4nYqkEuMccargLf6",
+     "name": "Bash",
+     "input": {
+      "command": "cat > model.sculta <<'EOF'\nprof = [(0.3*cos(2*pi*i/48), 0.3*sin(2*pi*i/48)) for i in range(48)]\npath = [(1-cos(pi/2*i/64), 0, sin(pi/2*i/64)) for i in range(65)]\nhorn = sweep(prof, path, scale_end=0.0)\nEOF\nsculta eval --strict --json < model.sculta",
+      "description": "Try sweep with taper to zero"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1261,
+    "cache_read_input_tokens": 4334,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1261
+    },
+    "output_tokens": 8,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01C52XxYJ6mJKZphvbRjz4zu",
+   "command": "sculta --help; sculta eval --help; ls $(dirname $(which sculta))",
+   "output": "sculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed\nERR: unknown flag '--help'. Run `sculta --help`.\nsculta"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01NPmtgfc4zsXyaWzk3mDRPs",
+   "command": "sculta spec; sculta spec --topic curves",
+   "output": "Sculta-Pipe (Z-up, watertight, default m; scalars persist):\nname = expr | op (multi-line |; _tmp local; del(\"name\"); def f(a=1)=expr; [e for i in range(n)] (a mesh list pipes as its union; add/cut/union([..])); math +-*/ sqrt sin cos tan asin acos atan atan2 abs pi; last exports; pass --scene (CLI) or scene=true (MCP) to export/render ALL parts).\nPrims (at=(x,y,z)|[...], z0=Z, rot=(rx,ry,rz)):\nbox(sx,sy,sz) cyl(r,h,segs=32,axis=z) [6:k*60deg] cone(r0,r1,h,segs=32) sphere(r,segs=32,rings=) torus(R,r,segs=32,rings=) pipe(ro,ri,h)\nrevolve([(r,z),...],segs=32) extrude2d([(x,y),...],z0,z1,holes=) loft([(z,[(x,y),...]),...],t=0) sheet([[(x,y,z),...],...],t=0.02,closed=false) gear(z,m=,h=,bore=)\narc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r1,pitch,turns) text3d(\"T\",height=,depth=)\nOps (| or op(m,...); add/cut take at=):\nadd(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=z) shell(t,open_top=true) subsurf(levels=1,crease=false)\nbevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]\nmove(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)\nmat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units(\"mm\") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)\nTopics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst)\nSculta-Pipe // Curves & Sketch Holes:\n- `bezier([(x,y,z),...], segs=24)` -> returns 3D path list for `tube()`, `sweep()`, `deform(\"curve\")`\n- `nurbs([(x,y,z),...], degree=3, segs=32, weights=)` -> clamped Cox-de Boor NURBS 3D path\n- `extrude2d(outer, z0, z1, holes=[[(x,y),...], ...])` -> watertight extrusion with inner holes (no booleans)\n- `sweep(profile2d, path3d, scale_end=1.0, twist=0.0, closed=false)` -> tapered/twisted 3D rail sweep"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01PCnT7Z4nYqkEuMccargLf6",
+   "command": "cat > model.sculta <<'EOF'\nprof = [(0.3*cos(2*pi*i/48), 0.3*sin(2*pi*i/48)) for i in range(48)]\npath = [(1-cos(pi/2*i/64), 0, sin(pi/2*i/64)) for i in range(65)]\nhorn = sweep(prof, path, scale_end=0.0)\nEOF\nsculta eval --strict --json < model.sculta",
+   "output": "{\"ok\":true,\"elapsed_ms\":7.179083,\"parts\":{\"horn\":{\"verts\":3120,\"edges\":6192,\"faces\":3074,\"tris\":6236,\"euler\":2,\"genus\":0,\"watertight\":true,\"consistent_winding\":true,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"boundary_edges\":0,\"degenerate_faces\":0,\"nan_verts\":0,\"components\":1,\"signed_volume\":0.15537685709171947,\"volume\":0.15537685709171947,\"surface_area\":1.861752077240247,\"bbox_min\":[-0.2999774105517434,-0.3,-0.003681461485715613],\"bbox_max\":[1.0001840730742857,0.3,1.0307731842642485],\"size\":[1.3001614836260291,0.6,1.0344546457499642],\"tags\":{\"cap_end\":1,\"cap_start\":1,\"sweep\":3072}}},\"diff\":\"+horn (vol=0.155)\",\"warnings\":[],\"text\":\"OK [7.18ms] parts=1\\n- horn: V=3120 F=3074 WT=ok NM=0 B=0 g=0 vol=0.155 bbox=[-0.30,-0.30,-0.00]..[1.00,0.30,1.03] size=[1.30,0.60,1.03]\\n  tags: cap_end(1) cap_start(1) sweep(3072)\\ndiff: +horn (vol=0.155)\"}"
+  },
+  {
+   "type": "result",
+   "result": {},
+   "stderr": "\n[harness] episode over"
+  }
+ ]
+}

@@ -1,0 +1,246 @@
+{
+ "summary": {
+  "key": "sculta__claude-opus-5-5__cactus__r0",
+  "arm": "sculta",
+  "model": "claude-opus-5-5",
+  "prop": "cactus",
+  "category": "organic",
+  "rep": 0,
+  "first_try_pass": true,
+  "pass_within_3": true,
+  "passed_attempt": 1,
+  "attempts": 1,
+  "api_calls": 4,
+  "tool_calls": 4,
+  "nudges": 0,
+  "total_tokens": 19354,
+  "prompt_tokens": 19320,
+  "completion_tokens": 34,
+  "reasoning_tokens": 0,
+  "doc_tokens": 1432,
+  "error_tokens": 0,
+  "tool_output_tokens": 1754,
+  "cost_usd": 0.0,
+  "read_docs": true,
+  "end_reason": "passed",
+  "api_error": null,
+  "first_attempt_exec_ok": true,
+  "first_fail_category": null,
+  "first_attempt_idioms": [],
+  "first_error_line": "",
+  "unknown_names": [],
+  "fix_hints_shown": 0,
+  "fix_hints_adopted": 0,
+  "last_iou": 0.9868
+ },
+ "prompt": {
+  "system": "You are a coding agent with a `bash` tool. Your working directory is an empty scratch folder. Do the task, then reply DONE.",
+  "user": "Model a saguaro cactus as a single solid (Z-up, metres), standing on Z=0 in the XZ plane (Y=0 is its mid-plane). Trunk: a vertical round column of radius 0.25 on the Z axis from Z=0 (flat bottom) up to Z=1.8, capped by a hemisphere (top at Z=2.05). Right arm (radius 0.15): a horizontal round segment along +X at Z=0.8 from the trunk axis to X=0.6, a sphere of radius 0.15 at the elbow (0.6, 0, 0.8), then a vertical segment from Z=0.8 up to Z=1.4 at X=0.6, capped by a hemisphere (top at Z=1.55). Left arm (radius 0.15): a horizontal segment along -X at Z=1.1 from the trunk axis to X=-0.55, a sphere of radius 0.15 at (-0.55, 0, 1.1), then a vertical segment up to Z=1.6 at X=-0.55, capped by a hemisphere (top at Z=1.75). Union everything into one watertight manifold mesh spanning X in [-0.7, 0.75], Y in [-0.25, 0.25], Z in [0.0, 2.05].\n\nBuild this with Sculta-Pipe, the scripting language of the `sculta` command-line tool (already on PATH). Write the script to model.sculta and run it with `sculta eval --strict < model.sculta`. The grader exports your result with `sculta eval --strict --out model.glb < model.sculta`. Reply DONE when the model is finished."
+ },
+ "attempts": [
+  {
+   "index": 1,
+   "argv": [
+    "eval",
+    "--strict"
+   ],
+   "runs_in_call": 1,
+   "script": "cactus = cyl(0.25, 1.8, segs=48, at=(0,0,0.9))\n  | add(sphere(0.25, segs=48, rings=24), at=(0,0,1.8))\n  | add(cyl(0.15, 0.6, segs=32, axis=x), at=(0.3,0,0.8))\n  | add(sphere(0.15, segs=32, rings=16), at=(0.6,0,0.8))\n  | add(cyl(0.15, 0.6, segs=32), at=(0.6,0,1.1))\n  | add(sphere(0.15, segs=32, rings=16), at=(0.6,0,1.4))\n  | add(cyl(0.15, 0.55, segs=32, axis=x), at=(-0.275,0,1.1))\n  | add(sphere(0.15, segs=32, rings=16), at=(-0.55,0,1.1))\n  | add(cyl(0.15, 0.5, segs=32), at=(-0.55,0,1.35))\n  | add(sphere(0.15, segs=32, rings=16), at=(-0.55,0,1.6))\n  | color(0.2, 0.5, 0.2)\n  | smooth()\n",
+   "rc": 0,
+   "stdout": "OK [49.63ms] parts=1\n- cactus: V=1539 F=3074 WT=ok NM=0 B=0 g=0 vol=0.521 bbox=[-0.70,-0.25,0.00]..[0.75,0.25,2.05] size=[1.45,0.50,2.05]\n  tags: bottom(46) side(484) surface(2544)\ndiff: +cactus (vol=0.521)\n",
+   "stderr": "",
+   "exec_ok": true,
+   "grade_diag": "OK [51.33ms] parts=1\n- cactus: V=1539 F=3074 WT=ok NM=0 B=0 g=0 vol=0.521 bbox=[-0.70,-0.25,0.00]..[0.75,0.25,2.05] size=[1.45,0.50,2.05]\n  tags: bottom(46) side(484) surface(2544)\ndiff: +cactus (vol=0.521)",
+   "grade": {
+    "graded": true,
+    "passed": true,
+    "fail_reasons": [],
+    "iou": 0.9868,
+    "chamfer": 0.01801,
+    "bbox_err": 0.0,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -0.699999988079071,
+      -0.25,
+      0.0
+     ],
+     [
+      0.75,
+      0.25,
+      2.049999952316284
+     ]
+    ]
+   },
+   "passed": true,
+   "fix_hints": []
+  }
+ ],
+ "log": [
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQSyAUKEAgUGAI4AUIIdGhpbmtpbmcSDI125Ux6nLHv+ocuzBoM+a+Xuf84tphr6gjZIjANSTVyINmkuees2X17/oP0pF9HIFveB6aU43OOdN28tbA/KZbYnGRTKMZYyStt3oQq5QS05c7FPRMChCrkEO/9Pwg9nsWMPmlEFjo3ZOPxfYPFlVAft0NxgxzjsXXySxxOuosRAc6ax+J5BNAUqIPWp8nKnYiEZ3nP+uSdzPGt7XdbxDFOc5epgzWhJ7cHYLROPhxnijlU/kn8qq1a4omfJMyM5zYSuw3vMYSE13xhuhRiRoXOs3l+OXOlJCBQFCp4QEanFvWIwOQx14C9/i66ayVqqVEDIKHL1Nqwekh2f7gfDApHxaRQ+zCr47A5CMzk1Ymy0xdogjCjNHDYk2qSInvJkb04C7izFs80xY7xV5LnOai/5IoekvVJJjFSJg6ZwP0howoNqvEoJhb2pr8RUnXC/4MKr7ciS7eGZDvcIwPhQiD1kMdTTM6Hv6Uj9wrwvQsR630om7OwfPPrkl3Es0uKdvU57LS3pgKXf+srn0ozgK+lOP96KTfoHGcjdScAIt8xKSnQzAWAkxK7/ygnuk7TDbKDeDYJgI0u1YyOo2TBnQ1FdpN071ezKEw5pXgIIuQNxOcmXYyZSDJXu667ptNlTD96GIoCeBe4pc2oumpNXEWBlt9N14XNYbwiqx3eew0NoJowm5l5dfPP43dO3br8AYmcYiBdJn1JcyHL05eQ3rTVnvBA/gkGStiE2Uw/po/ff82F3WaPB3K3ERITOJ9nk1J02b215yqhQ9K9infA0abnokTMAo1b8OevHcqhyusdIaNGyijx9CMKatCI0uJaRQAvYtmuMc3Z5/NS69WFMWVpmjZon9XIdNQcguYrRyr4d4TrwEGJwRubzwTpFxTlB0pw/zz6DlgLpEC5vZOx7abRzKynGAE="
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01Jo1G1LAFbiTPf9PEr5ftoW",
+     "name": "Bash",
+     "input": {
+      "command": "sculta --help; sculta eval --help; ls $(dirname $(which sculta))",
+      "description": "Show sculta help"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1369,
+    "cache_read_input_tokens": 1796,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1369
+    },
+    "output_tokens": 7,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "toolu_01Rt428KrcXVto4usMUN4rgH",
+     "name": "Bash",
+     "input": {
+      "command": "sculta spec",
+      "description": "Show language spec"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1329,
+    "cache_read_input_tokens": 3165,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1329
+    },
+    "output_tokens": 16,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQSzAcKEAgUGAI4AUIIdGhpbmtpbmcSDEBVxU2Ji8QG/3TjkBoMaeyTC51C42JT6ef3IjDBuIN4UgKRz0g337stdKM/PXo7Xy3D0naRaL9q4/mmLTtip9Hn/iVuOzKBeTwDtFwq6Qa4n6HU83oau5JfPJO5OHkyQZyMbiHV+aYBqt7fekxEn7uTVfcdkcEQ9Vja56oeeFvUtiAtsDJP/div+pqO6mfd460IbGOFnl5YlmiU1/i5/sFehtAAJKcvRQv8l7D9tVCWVmzHvsZxfqklKsBYwqyvgDWr0RpSMrurOSP6+ioxRR4QijZtYMwamOHfCyw7EI/sD0ZgUpVfjWecxnFTFAUW2N1cG/M0CxTAXI5BVLms7D1VECRnDJDAy0dpo5vJcnyRTxSlE/wJVBe7B16WhJM5TWXWeX2aLOMYfVkjeVMqkM8T52JuOiiWDH+0Eq4az5SnQ2SKT1iyi1c+bvqr87NSln6g6frUDGSGfodcBH6K3SkNYWwdGn1QvOD1P908q7itIsFBTKTs/USet/BTFI0nvFAxuUDZcw1C1Jw2frPFhiTwD9FjICIGcqcSon9NAUkYVpSSC2smh2R2KoQYcSkXdNMMV0V6foiPvZZksmxzpqe+o02cG2CXjs9lVT9AlQVmyD010CCTJRlTZzfimCfoDdIezlGh6wN347yrM/+TllwiX4xHVvjbK/jHYHcdQN8XAT0JFOMg4Wse9ksc2Oi/itKuIA002iaL6Z7kMkVOL6Un5p1/G4P8+8bMEUUKXuZU4PTduMKEvyzxpnQUOKnzzVnn/NjPFmm5+VHfltDDF28lsqw7zyPxRoFOQSrB5+4bDDlH7HMn3o7wmqmGbcAJ03NnkGGVFd6sfMj6UJdZnHeZodRx1HUkB/fTC9ydg8O7Lv30EGTeCebrJItzSFU5XyBSBGGhLkwSthnxih1gMATVazy5rxDPcWQ1n6x7HF7zDNyBjIVvSMXGWqjV/b468/sIj93KnXj7tZBsGi7J8oQpbYAFyA6fbMmEN7P68XH9XPkZ/oqXOx2h01fSQK/bx++Od8zSvw1bdkUwoVtLRnFb/X5wbZ3Q+1ffcWCkHTzUBHBLZZ1S29fnXp96BzBEk4X23v+eBu9fv8t89aeaWkKwth39G7QGhy0RvFAQ3DtaEYsnc+JcPLMqolVAguKCWkQu1IOEPBLYAj+HYH6eCXOSs6yqsKbdj//PltXV457AvchgZIID2YUEXHmF4zrMZUFU2+Ji8exMmvYcAxCnre71/Xy1N9Iy6L/6dUNMflCwn3x731hI2V8YAQ=="
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_019fT4jySLrgKYHMBwNjfJLo",
+     "name": "Bash",
+     "input": {
+      "command": "cd /private/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_9it8vgxl/work\necho 'a = cyl(0.15, 0.6, axis=x, at=(0,0,0.8))' | sculta eval --strict -\necho 'a = cyl(0.15, 0.6, at=(0,0,0.8))' | sculta eval --strict -",
+      "description": "Test cylinder placement"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1012,
+    "cache_read_input_tokens": 4494,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1012
+    },
+    "output_tokens": 3,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQStAUKEAgUGAI4AUIIdGhpbmtpbmcSDKZ/IIpCacbFs2QxnRoMwmy08qRivh/TqKKhIjCweJ8UrfqpZ+Lp1YJMaesJDqDXWI+Z5icxyEYt4wrWLxSrgwltmVT5GmDpJURfS9gq0QR04hJjAdNtStLkKtu+iZEoNXoVezvploCMI+9pAY/rfHy0CPAF1mnQvjHGN8D2kVEAgvm4RzQDYX0aYcSXzmfhhp1UBlFsw7g8t/ST2XFOItC6Db9+ulsHhBesmCca4M08c55T8Ticg/hDVOQi5KnQj7U2H9zgWl+J/0DBNNDgkiOLqa+R0wcEQqtJMts7TU/3Hz8Gg7HSgUHW4/aflpq6Rug0hNxKiE4GVO9CXs7LSF1lEB7bbqz2kpfn3RgGwUoBKVshOvv5F3+ag91gfvtfEYI73eatTBacS1C/EseuFBC4EFrPnH8MxptSUR/+VXGZgBSLrZfLxOj2+usop972xTZb75XnWz1py/tSaPjZq4cZwF4m4FpdiEriKoreH4BheBaH3YQaNh5ZPyffalbGu0kScmu3PAg385SqRnb6F0Gl7mJXoWI1/2P+PTj6qlOLD6dt+GilpSgp4+cVquujmvdh2xuBTi4oCaARh6/sJg5uu2g+cNTZupy3xfu3otT/wXqmPLQJxUOuelSHnFpa4/Vdxl9wZtvrtfPzyKUcKzrBfcyNeE29BYKgIeRy/DpiagI6fuQGKQiMTTnGmh+jsY88CnfJu0INYK+CUPpMxf/JySwkyHLqy3cNYbOBZeU68e45eauNkFQRWbCEE+HWQg6BAqNHhKH8dNF6qsrbDujfB60yRSrbbaL97tSmhngHg+NLV/zp2Y3TsaqS0j/tV12eCDOjRg6ZEmHFNoqIcnpi4xfRUY0fY0q8O/G+1UCi77c35RQS7KJNvZ4l2kZuhhgB"
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_014unTGvj7aVXcFT9JUCUGAb",
+     "name": "Bash",
+     "input": {
+      "command": "cd /private/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_9it8vgxl/work\ncat > model.sculta <<'EOF'\ncactus = cyl(0.25, 1.8, segs=48, at=(0,0,0.9))\n  | add(sphere(0.25, segs=48, rings=24), at=(0,0,1.8))\n  | add(cyl(0.15, 0.6, segs=32, axis=x), at=(0.3,0,0.8))\n  | add(sphere(0.15, segs=32, rings=16), at=(0.6,0,0.8))\n  | add(cyl(0.15, 0.6, segs=32), at=(0.6,0,1.1))\n  | add(sphere(0.15, segs=32, rings=16), at=(0.6,0,1.4))\n  | add(cyl(0.15, 0.55, segs=32, axis=x), at=(-0.275,0,1.1))\n  | add(sphere(0.15, segs=32, rings=16), at=(-0.55,0,1.1))\n  | add(cyl(0.15, 0.5, segs=32), at=(-0.55,0,1.35))\n  | add(sphere(0.15, segs=32, rings=16), at=(-0.55,0,1.6))\n  | color(0.2, 0.5, 0.2)\n  | smooth()\nEOF\nsculta eval --strict < model.sculta",
+      "description": "Write and evaluate model"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 641,
+    "cache_read_input_tokens": 5506,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 641
+    },
+    "output_tokens": 8,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01Jo1G1LAFbiTPf9PEr5ftoW",
+   "command": "sculta --help; sculta eval --help; ls $(dirname $(which sculta))",
+   "output": "sculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed\nERR: unknown flag '--help'. Run `sculta --help`.\nsculta"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01Rt428KrcXVto4usMUN4rgH",
+   "command": "sculta spec",
+   "output": "Sculta-Pipe (Z-up, watertight, default m; scalars persist):\nname = expr | op (multi-line |; _tmp local; del(\"name\"); def f(a=1)=expr; [e for i in range(n)] (a mesh list pipes as its union; add/cut/union([..])); math +-*/ sqrt sin cos tan asin acos atan atan2 abs pi; last exports; pass --scene (CLI) or scene=true (MCP) to export/render ALL parts).\nPrims (at=(x,y,z)|[...], z0=Z, rot=(rx,ry,rz)):\nbox(sx,sy,sz) cyl(r,h,segs=32,axis=z) [6:k*60deg] cone(r0,r1,h,segs=32) sphere(r,segs=32,rings=) torus(R,r,segs=32,rings=) pipe(ro,ri,h)\nrevolve([(r,z),...],segs=32) extrude2d([(x,y),...],z0,z1,holes=) loft([(z,[(x,y),...]),...],t=0) sheet([[(x,y,z),...],...],t=0.02,closed=false) gear(z,m=,h=,bore=)\narc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r1,pitch,turns) text3d(\"T\",height=,depth=)\nOps (| or op(m,...); add/cut take at=):\nadd(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=z) shell(t,open_top=true) subsurf(levels=1,crease=false)\nbevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]\nmove(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)\nmat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units(\"mm\") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)\nTopics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst)"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_019fT4jySLrgKYHMBwNjfJLo",
+   "command": "cd /private/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_9it8vgxl/work\necho 'a = cyl(0.15, 0.6, axis=x, at=(0,0,0.8))' | sculta eval --strict -\necho 'a = cyl(0.15, 0.6, at=(0,0,0.8))' | sculta eval --strict -",
+   "output": "OK [7.65ms] parts=1\n- a: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.042 bbox=[-0.30,-0.15,0.65]..[0.30,0.15,0.95] size=[0.60,0.30,0.30]\n  tags: bottom(1) side(32) top(1)\ndiff: +a (vol=0.042)\nOK [0.47ms] parts=1\n- a: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.042 bbox=[-0.15,-0.15,0.50]..[0.15,0.15,1.10] size=[0.30,0.30,0.60]\n  tags: bottom(1) side(32) top(1)\ndiff: +a (vol=0.042)"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_014unTGvj7aVXcFT9JUCUGAb",
+   "command": "cd /private/var/folders/z5/6rm_mqdx6nz17tgp5kwpksb80000gn/T/w_dvnsdr4r/ep_9it8vgxl/work\ncat > model.sculta <<'EOF'\ncactus = cyl(0.25, 1.8, segs=48, at=(0,0,0.9))\n  | add(sphere(0.25, segs=48, rings=24), at=(0,0,1.8))\n  | add(cyl(0.15, 0.6, segs=32, axis=x), at=(0.3,0,0.8))\n  | add(sphere(0.15, segs=32, rings=16), at=(0.6,0,0.8))\n  | add(cyl(0.15, 0.6, segs=32), at=(0.6,0,1.1))\n  | add(sphere(0.15, segs=32, rings=16), at=(0.6,0,1.4))\n  | add(cyl(0.15, 0.55, segs=32, axis=x), at=(-0.275,0,1.1))\n  | add(sphere(0.15, segs=32, rings=16), at=(-0.55,0,1.1))\n  | add(cyl(0.15, 0.5, segs=32), at=(-0.55,0,1.35))\n  | add(sphere(0.15, segs=32, rings=16), at=(-0.55,0,1.6))\n  | color(0.2, 0.5, 0.2)\n  | smooth()\nEOF\nsculta eval --strict < model.sculta",
+   "output": "OK [49.63ms] parts=1\n- cactus: V=1539 F=3074 WT=ok NM=0 B=0 g=0 vol=0.521 bbox=[-0.70,-0.25,0.00]..[0.75,0.25,2.05] size=[1.45,0.50,2.05]\n  tags: bottom(46) side(484) surface(2544)\ndiff: +cactus (vol=0.521)"
+  },
+  {
+   "type": "result",
+   "result": {},
+   "stderr": "\n[harness] episode over"
+  }
+ ]
+}

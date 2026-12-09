@@ -1,0 +1,129 @@
+{
+ "summary": {
+  "key": "bpy__claude-sonnet-5-5__hinge_leaf__r0",
+  "arm": "bpy",
+  "model": "claude-sonnet-5-5",
+  "prop": "hinge_leaf",
+  "category": "mechanical",
+  "rep": 0,
+  "first_try_pass": true,
+  "pass_within_3": true,
+  "passed_attempt": 1,
+  "attempts": 1,
+  "api_calls": 1,
+  "tool_calls": 1,
+  "nudges": 0,
+  "total_tokens": 3189,
+  "prompt_tokens": 3186,
+  "completion_tokens": 3,
+  "reasoning_tokens": 0,
+  "doc_tokens": 0,
+  "error_tokens": 0,
+  "tool_output_tokens": 78,
+  "cost_usd": 0.0,
+  "read_docs": false,
+  "end_reason": "passed",
+  "api_error": null,
+  "first_attempt_exec_ok": true,
+  "first_fail_category": null,
+  "first_attempt_idioms": [],
+  "first_error_line": "",
+  "unknown_names": [],
+  "fix_hints_shown": 0,
+  "fix_hints_adopted": 0,
+  "last_iou": 1.0
+ },
+ "prompt": {
+  "system": "You are a coding agent with a `bash` tool. Your working directory is an empty scratch folder. Do the task, then reply DONE.",
+  "user": "Model one leaf of a door hinge as a single solid (Z-up, metres). A flat leaf plate spans X in [-1.0, 1.0], Y in [0.0, 1.0], Z in [0.0, 0.1]. Along its Y=0 edge runs a knuckle: a cylinder along the X axis, radius 0.15, axis at Y=0, Z=0.15, spanning X in [-1.0, 1.0], unioned with the plate. A pin bore of radius 0.06 runs through the full length of the knuckle along its axis. Three screw through-holes of radius 0.08 go through the plate along Z at (X, Y) = (-0.6, 0.6), (0.0, 0.6) and (0.6, 0.6). Result: one watertight manifold mesh spanning X in [-1.0, 1.0], Y in [-0.15, 1.0], Z in [0.0, 0.3].\n\nBuild this with a headless Blender Python (bpy) script; Blender 5.3 is on PATH as `blender`. Write the script to model.py and run it with `blender --background --factory-startup --python model.py`. The script must export the finished solid to model.glb in the current directory (glTF binary, Z-up: export_yup=False); the grader reads that file. Reply DONE when the model is finished."
+ },
+ "attempts": [
+  {
+   "index": 1,
+   "argv": [
+    "--background",
+    "--factory-startup",
+    "--python",
+    "model.py"
+   ],
+   "runs_in_call": 1,
+   "script": "import bpy, math\ndef act(o):\n    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o\ndef cyl(r,d,loc,rot=(0,0,0)):\n    bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=r,depth=d,location=loc,rotation=rot)\n    return bpy.context.active_object\ndef bop(a,b,op):\n    act(a); m=a.modifiers.new('b','BOOLEAN'); m.operation=op; m.object=b; m.solver='EXACT'\n    bpy.ops.object.modifier_apply(modifier=m.name)\n    bpy.data.objects.remove(b)\nbpy.ops.mesh.primitive_cube_add(); p=bpy.context.active_object\np.scale=(1,.5,.05); p.location=(0,.5,.05); act(p); bpy.ops.object.transform_apply(scale=True)\nk=cyl(.15,2,(0,0,.15),(0,math.pi/2,0))\nbop(p,k,'UNION')\nbop(p,cyl(.06,2.4,(0,0,.15),(0,math.pi/2,0)),'DIFFERENCE')\nfor x in(-.6,0,.6):\n    bop(p,cyl(.08,1,(x,.6,.05)),'DIFFERENCE')\nact(p)\nbpy.ops.export_scene.gltf(filepath='model.glb',export_format='GLB',export_yup=False,use_selection=True)\nprint([tuple(p.bound_box[i]) for i in (0,6)])\n",
+   "rc": 0,
+   "stdout": "INFO Draco is available, use library at /Applications/Blender.app/Contents/Resources/lib/libbf_intern_draco_bridge.dylib\nINFO MeshOptimizer is available, use library at /Applications/Blender.app/Contents/Resources/lib/libbf_intern_meshopt_bridge.dylib\n07:11:06 | INFO: Starting glTF 2.0 export\n07:11:06 | INFO: Extracting primitive: Cube.001\n07:11:06 | INFO: Primitives created: 1\n07:11:06 | INFO: Finished glTF 2.0 export in 0.01271820068359375 s\n\n[(-1.0, -0.15000000596046448, 0.0), (1.0, 1.0, 0.30000001192092896)]\nBlender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:31:21)\n\nBlender quit\n",
+   "stderr": "",
+   "exec_ok": true,
+   "grade_diag": "",
+   "grade": {
+    "graded": true,
+    "passed": true,
+    "fail_reasons": [],
+    "iou": 1.0,
+    "chamfer": 0.01977,
+    "bbox_err": 0.0,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -1.0,
+      -0.15000000596046448,
+      0.0
+     ],
+     [
+      1.0,
+      1.0,
+      0.30000001192092896
+     ]
+    ]
+   },
+   "passed": true,
+   "fix_hints": []
+  }
+ ],
+ "log": [
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQSugsKEAgUGAI4AUIIdGhpbmtpbmcSDN6SBE2NkhoIX5P60BoMzGYHYXw9o8q+u5ZWIjDx4bEZUdhf2If9RBQWgG6js+zjU43W/TxTCFb2CqL34NpRqLS2mQPD4MWtBi/9P6Iq1woQ42g6WDSL9/jSi2IlswGM7XBqR+Ppejx38cWFLMe1tgoYS37ON8NoBZL73clZ0mlCQrpbAvT9CAxrgpUf6JJdR9mRkvExFrqa2a7lUZ6K2GtBeVz6/vdLgiy0mjlfaa7JFWjkXxwNfHkqoZYlhlAoUvLYCYoJawFp4AdAmHfcDlUbEmCROQZvbQq2Jg2iInWKs5Vl0IxcxRlvRPgSOZ/fOafSzHE6S4irDKIZuSU62Jg7Xao8ALvh6FuZj/grIkIYtEWs8vFkcJsaN2bo6fswDStP1Yw/tG9+6Ob0StEVT2sqbtwgArkm8K7Se7oDKGwMM6hMd1RHKrh7DrhJTBX/o5NWYrCbUV2874aqsnVSJ/xbOuVHzlhg1Wx+ltWCgMw7ONuuaIqS8Ivbse+vZ+lCTpNBFRzqXvHSp6m0AFd8Db57SL5D2ftEFcaiiD7aZdIqQK096K/9NN9wqMVwmvrBdvj8AZj6/EHy1NC0QlZdajNQQDGcrN04XGghEGsuX4i6K+gkdIzJY8UpV0S5bl/cm/jmZdj/RbH8hJFAUujFCre66c3MVdlnNlWJ4kuVeq3JEObHUDl2v1/945pqUljweV28XX/r6PLBXG/pqoWb/wU5Owhof57q1R3+hNDubFJvE2q7uskAYirGyeMDLx9W6UMeUI1Nsx2Kv0zIGwhBUusiCpMvXWBLwHSNLoNa7dwUWjmtDHyoCR1Pt46JlOeDPp60nsuvf7o5YyLbMqtFhB1JczkGm9lfXchOPJbd3JMs0f2rgmP+hnxFOSEPVckO7SHDu4atld29P8K9CSR6TAnYzSn/ugxe60KAnaVGhrq/5/c505yuFVgiLqImdNoIT2E9LOd8U8q81KjLgrSmPhlXsWwn6l7VSI/9MJN1kjhDpg7FrIVPXX4v+WN7pN7hfKYX1R68uAokLw9F79Ajj8MgqatbcuwRAQnQeUwu5ZN6o2hRgC9YE4ETNQ8oSc/+YdkgjCaqm65IRdbuhGgnJiCSHH99ZfL1O2NY1sYAvyC0wMVqFmlU0mIIs5Pj5iN22MisC2TAjQrzw3KrCjPKTfyby6K9RlO+33wmrt9Lzl8Mk7ca1Am8H22JYbSN+SHTIg+Ccqxo5E/L2kJ5mar8ujIdZPXYMLA3xXu/eobmx8LFIPucRJpBmlLZKuMYIyc7bhOBXbAhKfwY/p6d/6bOS7aUyywAKDWVm5REGqx8v0048tOM82EwEc8/yulzt37cOEW85X0Qq3DfSINKcjbVhEsZ7d7M7ToZD4GY2dVKx2AE42Ou2RI8ciqCrPcIHXcI0+9W94vGZXjyF9oEGNdukYL+WvbBIKkVX+d+j8V2hBsHgv2tvwKdYCPHpCTjUO1YLjAxzwWEmiXMujb0Q3+W8OeYPfGSNz1qBZKYWpTpEeDg8y4t5zrqBL/2tOiHbd9lGBsP7iwQREBiPzelHla4/8xyrCKiOQ/l9Muk910Z3+DxtasSNzWM2HhOYPO1QinKu+2TVXTdSBrTVOPsUoVDrvapi/rsQrDod1w9hBziJ7FGe6bJ+1gythX0IPbF83hEUVcCMdNvrHOU+3wyE6I2Fc8HgQUiCy8Pq6Omzw8AcujKUSd7srya5xqiS5spASgTPCVwUgDAvmfR0TrtnaAdylMHCxBUjj2Qj8M3F2GYjrzf3hRNKeHDMdoA2L2i08MnlW0GhaoMvlQW4qgfCRZG9/MEGj0NFXU6U3M7GxR1qg9GtdXy2icA3GeFK6Za5h4/2vVlr49cdSY1ADtjJIxrC9G/o8Tr04jijTGZ6Ig2rumDIinkCXt3TGomX9M4qOBQmzwYE/HAxBgB"
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01SD84n5mT9QkmECm5uiFiaZ",
+     "name": "Bash",
+     "input": {
+      "command": "cat > model.py <<'EOF'\nimport bpy, math\ndef act(o):\n    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o\ndef cyl(r,d,loc,rot=(0,0,0)):\n    bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=r,depth=d,location=loc,rotation=rot)\n    return bpy.context.active_object\ndef bop(a,b,op):\n    act(a); m=a.modifiers.new('b','BOOLEAN'); m.operation=op; m.object=b; m.solver='EXACT'\n    bpy.ops.object.modifier_apply(modifier=m.name)\n    bpy.data.objects.remove(b)\nbpy.ops.mesh.primitive_cube_add(); p=bpy.context.active_object\np.scale=(1,.5,.05); p.location=(0,.5,.05); act(p); bpy.ops.object.transform_apply(scale=True)\nk=cyl(.15,2,(0,0,.15),(0,math.pi/2,0))\nbop(p,k,'UNION')\nbop(p,cyl(.06,2.4,(0,0,.15),(0,math.pi/2,0)),'DIFFERENCE')\nfor x in(-.6,0,.6):\n    bop(p,cyl(.08,1,(x,.6,.05)),'DIFFERENCE')\nact(p)\nbpy.ops.export_scene.gltf(filepath='model.glb',export_format='GLB',export_yup=False,use_selection=True)\nprint([tuple(p.bound_box[i]) for i in (0,6)])\nEOF\nblender --background --factory-startup --python model.py 2>&1 | tail -4"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1272,
+    "cache_read_input_tokens": 1912,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1272
+    },
+    "output_tokens": 3,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01SD84n5mT9QkmECm5uiFiaZ",
+   "command": "cat > model.py <<'EOF'\nimport bpy, math\ndef act(o):\n    bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active=o\ndef cyl(r,d,loc,rot=(0,0,0)):\n    bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=r,depth=d,location=loc,rotation=rot)\n    return bpy.context.active_object\ndef bop(a,b,op):\n    act(a); m=a.modifiers.new('b','BOOLEAN'); m.operation=op; m.object=b; m.solver='EXACT'\n    bpy.ops.object.modifier_apply(modifier=m.name)\n    bpy.data.objects.remove(b)\nbpy.ops.mesh.primitive_cube_add(); p=bpy.context.active_object\np.scale=(1,.5,.05); p.location=(0,.5,.05); act(p); bpy.ops.object.transform_apply(scale=True)\nk=cyl(.15,2,(0,0,.15),(0,math.pi/2,0))\nbop(p,k,'UNION')\nbop(p,cyl(.06,2.4,(0,0,.15),(0,math.pi/2,0)),'DIFFERENCE')\nfor x in(-.6,0,.6):\n    bop(p,cyl(.08,1,(x,.6,.05)),'DIFFERENCE')\nact(p)\nbpy.ops.export_scene.gltf(filepath='model.glb',export_format='GLB',export_yup=False,use_selection=True)\nprint([tuple(p.bound_box[i]) for i in (0,6)])\nEOF\nblender --background --factory-startup --python model.py 2>&1 | tail -4",
+   "output": "[(-1.0, -0.15000000596046448, 0.0), (1.0, 1.0, 0.30000001192092896)]\nBlender 5.3.0 (hash 02f0899d78e3 built 2026-11-10 01:31:21)\n\nBlender quit"
+  },
+  {
+   "type": "result",
+   "result": {},
+   "stderr": "\n[harness] episode over"
+  }
+ ]
+}

@@ -1,0 +1,203 @@
+{
+ "summary": {
+  "key": "sculta__claude-sonnet-5-5__snowman__r0",
+  "arm": "sculta",
+  "model": "claude-sonnet-5-5",
+  "prop": "snowman",
+  "category": "organic",
+  "rep": 0,
+  "first_try_pass": true,
+  "pass_within_3": true,
+  "passed_attempt": 1,
+  "attempts": 1,
+  "api_calls": 3,
+  "tool_calls": 3,
+  "nudges": 0,
+  "total_tokens": 15248,
+  "prompt_tokens": 15222,
+  "completion_tokens": 26,
+  "reasoning_tokens": 0,
+  "doc_tokens": 2195,
+  "error_tokens": 0,
+  "tool_output_tokens": 3184,
+  "cost_usd": 0.0,
+  "read_docs": true,
+  "end_reason": "passed",
+  "api_error": null,
+  "first_attempt_exec_ok": true,
+  "first_fail_category": null,
+  "first_attempt_idioms": [],
+  "first_error_line": "",
+  "unknown_names": [],
+  "fix_hints_shown": 0,
+  "fix_hints_adopted": 0,
+  "last_iou": 0.9933
+ },
+ "prompt": {
+  "system": "You are a coding agent with a `bash` tool. Your working directory is an empty scratch folder. Do the task, then reply DONE.",
+  "user": "Model a snowman as a single solid (Z-up, metres), centred on the Z axis and standing on Z=0. Three spheres unioned together: bottom radius 0.5 centred at (0, 0, 0.5); middle radius 0.35 centred at (0, 0, 1.3); head radius 0.22 centred at (0, 0, 1.85). A carrot nose: a cone along +X with base radius 0.05 at X=0.15 and its tip at X=0.42, on the axis Y=0, Z=1.85, unioned with the head. Result: one watertight manifold mesh spanning X in [-0.5, 0.5], Y in [-0.5, 0.5], Z in [0.0, 2.07].\n\nBuild this with Sculta-Pipe, the scripting language of the `sculta` command-line tool (already on PATH). Write the script to model.sculta and run it with `sculta eval --strict < model.sculta`. The grader exports your result with `sculta eval --strict --out model.glb < model.sculta`. Reply DONE when the model is finished."
+ },
+ "attempts": [
+  {
+   "index": 1,
+   "argv": [
+    "eval",
+    "--strict",
+    "--out",
+    "model.glb"
+   ],
+   "runs_in_call": 1,
+   "script": "body = sphere(0.5) | move(0,0,0.5)\nmid = sphere(0.35) | move(0,0,1.3)\nhead = sphere(0.22) | move(0,0,1.85)\nnose = cone(0.05,0,0.27) | rot(0,90,0) | move(0.15,0,1.85)\nsnow = union([body, mid, head, nose])\n",
+   "rc": 0,
+   "stdout": "OK [39.11ms] parts=5\n- body: V=482 F=512 WT=ok NM=0 B=0 g=0 vol=0.515 bbox=[-0.50,-0.50,0.00]..[0.50,0.50,1.00] size=[1.00,1.00,1.00]\n  tags: surface(512)\n- head: V=482 F=512 WT=ok NM=0 B=0 g=0 vol=0.044 bbox=[-0.22,-0.22,1.63]..[0.22,0.22,2.07] size=[0.44,0.44,0.44]\n  tags: surface(512)\n- mid: V=482 F=512 WT=ok NM=0 B=0 g=0 vol=0.177 bbox=[-0.35,-0.35,0.95]..[0.35,0.35,1.65] size=[0.70,0.70,0.70]\n  tags: surface(512)\n- nose: V=33 F=33 WT=ok NM=0 B=0 g=0 vol=7.02e-4 bbox=[0.01,-0.05,1.80]..[0.29,0.05,1.90] size=[0.27,0.10,0.10]\n  tags: bottom(1) side(32)\n- snow: V=1378 F=2752 WT=ok NM=0 B=0 g=0 vol=0.734 bbox=[-0.50,-0.50,0.00]..[0.50,0.50,2.07] size=[1.00,1.00,2.07]\n  tags: side(32) surface(2720)\ndiff: +body (vol=0.515); +head (vol=0.044); +mid (vol=0.177); +nose (vol=7.02e-4); +snow (vol=0.734)\n",
+   "stderr": "NOTE: scene has 5 objects, but exported/rendered only the last part ('snow') because --scene was not set. Pass --scene to export/render all 5 objects together.\n",
+   "exec_ok": true,
+   "grade_diag": "OK [41.89ms] parts=5\n- body: V=482 F=512 WT=ok NM=0 B=0 g=0 vol=0.515 bbox=[-0.50,-0.50,0.00]..[0.50,0.50,1.00] size=[1.00,1.00,1.00]\n  tags: surface(512)\n- head: V=482 F=512 WT=ok NM=0 B=0 g=0 vol=0.044 bbox=[-0.22,-0.22,1.63]..[0.22,0.22,2.07] size=[0.44,0.44,0.44]\n  tags: surface(512)\n- mid: V=482 F=512 WT=ok NM=0 B=0 g=0 vol=0.177 bbox=[-0.35,-0.35,0.95]..[0.35,0.35,1.65] size=[0.70,0.70,0.70]\n  tags: surface(512)\n- nose: V=33 F=33 WT=ok NM=0 B=0 g=0 vol=7.02e-4 bbox=[0.01,-0.05,1.80]..[0.29,0.05,1.90] size=[0.27,0.10,0.10]\n  tags: bottom(1) side(32)\n- snow: V=1378 F=2752 WT=ok NM=0 B=0 g=0 vol=0.734 bbox=[-0.50,-0.50,0.00]..[0.50,0.50,2.07] size=[1.00,1.00,2.07]\n  tags: side(32) surface(2720)\ndiff: +body (vol=0.515); +head (vol=0.044); +mid (vol=0.177); +nose (vol=7.02e-4); +snow (vol=0.734)",
+   "grade": {
+    "graded": true,
+    "passed": true,
+    "fail_reasons": [],
+    "iou": 0.9933,
+    "chamfer": 0.01776,
+    "bbox_err": 0.0,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -0.5,
+      -0.5,
+      0.0
+     ],
+     [
+      0.5,
+      0.5,
+      2.069999933242798
+     ]
+    ]
+   },
+   "passed": true,
+   "fix_hints": []
+  }
+ ],
+ "log": [
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "I don't know Sculta-Pipe syntax, so I'll check the tool's help first."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01WGZCPPKMSp2kwKhC7VFv4u",
+     "name": "Bash",
+     "input": {
+      "command": "sculta --help; sculta help 2>&1 | head -100"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1194,
+    "cache_read_input_tokens": 1912,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1194
+    },
+    "output_tokens": 5,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "toolu_01MxQkMXL1vobi9f2nDNKTKZ",
+     "name": "Bash",
+     "input": {
+      "command": "sculta spec --dialect pipe"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2452,
+    "cache_read_input_tokens": 3106,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 2452
+    },
+    "output_tokens": 16,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQSzQcKEAgUGAI4AUIIdGhpbmtpbmcSDKcimcaMe66j7SUq0xoMEcDxqOgnsdIldMLTIjDcyfMVRjr8UlBuD4hsQ5Mvsf4aohbfDZAylDmvFmKf/H/gmY1Ew4KOzgMkJfWLX+kq6gYHL2Vu5VUDykbj95x/oczEMAXrHd3tflU2IwhD9nZMWH5zGblLUACLj6dxFxYApQbEVRHBllOFE5fDonLfzBvHInqdTYAe4YpH9WUjSuXTkBBCXYWlURrGQoGfccKwaPqYTXNFmkp0MY8jSMeGfmapO9efXGz3mi+ul1/Xj/ZxArW2GHoIhXvelq9lax2gInXL3BQ+ogj/C10Uyd8nVvRdAYU9HiP4b+XkzG5lDIllCYLUaZWG/Wdxa1os4Z8v5yAGgSgtQPHvOFurUy2GouAN3+F9YLm9Y+Q9AnvJ12VVp4cSSFu2xEOlWQhX88aY++l2q7LGGP3P62plowcPEyrCsMhPeWlpL5/hsMG5dDLBeooNhZt6ODTBj6sdqXCdwclCkhzNRFibKSgawMIe+dmDXUOsBRknAE4zMAU54R4x/i149wm+uXfRx2jFKxVWFwUT+UiTcDjkAcnLIOLvS61zPB4eGCxMt59/PnrL+0Z9yT1SW43EpZzu8UHsYSj1nGYJtVjtrZIJgTRLPIZN5Po5JjICHC/gXb2n5HmY/uMwarPFhcI6NMRD5b7ugoB73FJ4bVjgiFZI6CG5QBD3s2RqTWaSq4qx438lFwcdgrLCMi6OjOUq7XDzqqBOuUfprsAyWEyGcDrqCK6aDlEFr/m6VUCq1MLfjXQzB3Rf83/vhhN6+6Nja1xc2q0yqZkjBZhW9+RsFev7wyf3vhNb+8Aq/ppCBRJ0oqShkLldANlwRrzI9Af+ij7G1NT3t/ce5ofWTQ10kZLy2vGjkeTlCDIHL+QreMX0On1tMPzGo9fNaF75qg6yz2UY5gFAmRUcHZ21vJc3vXixz94wsmLYUpXorv60GTzRCQaXSZE09lTO6uUtVcZ3yNHWNjzODlMG+LJ3MnWKJt11cXolaPq3UlYRnWktLcDh3nZ561OA3aEVk8AkncFASRmjDhb+dnBFh6nT0wJTn9QXiSB/8csnlwE0gn4CVMXPq2N88tzm77Fkof3hYqXYb8R1u1hX6cINMBbg2nDceLE+o02rTFOzAxOykn/Bdd34dtbBfjsGSdmKAaX7ERZpDiCaGrOCyajD5Ulp5i7YHTOyt2m6d6BtRSiIczUA+3dzPyBK4j0uB4dLirJ5JKvpDeFM5MnRgdknMjjp3we6eQI7or/EGAE="
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_0138eRUZBZCbCtEbsbbQUMEJ",
+     "name": "Bash",
+     "input": {
+      "command": "cat > model.sculta <<'EOF'\nbody = sphere(0.5) | move(0,0,0.5)\nmid = sphere(0.35) | move(0,0,1.3)\nhead = sphere(0.22) | move(0,0,1.85)\nnose = cone(0.05,0,0.27) | rot(0,90,0) | move(0.15,0,1.85)\nsnow = union([body, mid, head, nose])\nEOF\nsculta eval --strict --out model.glb < model.sculta; sculta inspect model.glb"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 994,
+    "cache_read_input_tokens": 5558,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 994
+    },
+    "output_tokens": 5,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01WGZCPPKMSp2kwKhC7VFv4u",
+   "command": "sculta --help; sculta help 2>&1 | head -100",
+   "output": "sculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed\nsculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01MxQkMXL1vobi9f2nDNKTKZ",
+   "command": "sculta spec --dialect pipe",
+   "output": "Sculta-Pipe (Z-up, watertight, default m; scalars persist):\nname = expr | op (multi-line |; _tmp local; del(\"name\"); def f(a=1)=expr; [e for i in range(n)] (a mesh list pipes as its union; add/cut/union([..])); math +-*/ sqrt sin cos tan asin acos atan atan2 abs pi; last exports; pass --scene (CLI) or scene=true (MCP) to export/render ALL parts).\nPrims (at=(x,y,z)|[...], z0=Z, rot=(rx,ry,rz)):\nbox(sx,sy,sz) cyl(r,h,segs=32,axis=z) [6:k*60deg] cone(r0,r1,h,segs=32) sphere(r,segs=32,rings=) torus(R,r,segs=32,rings=) pipe(ro,ri,h)\nrevolve([(r,z),...],segs=32) extrude2d([(x,y),...],z0,z1,holes=) loft([(z,[(x,y),...]),...],t=0) sheet([[(x,y,z),...],...],t=0.02,closed=false) gear(z,m=,h=,bore=)\narc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r1,pitch,turns) text3d(\"T\",height=,depth=)\nOps (| or op(m,...); add/cut take at=):\nadd(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=z) shell(t,open_top=true) subsurf(levels=1,crease=false)\nbevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]\nmove(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)\nmat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units(\"mm\") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)\nTopics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst)"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_0138eRUZBZCbCtEbsbbQUMEJ",
+   "command": "cat > model.sculta <<'EOF'\nbody = sphere(0.5) | move(0,0,0.5)\nmid = sphere(0.35) | move(0,0,1.3)\nhead = sphere(0.22) | move(0,0,1.85)\nnose = cone(0.05,0,0.27) | rot(0,90,0) | move(0.15,0,1.85)\nsnow = union([body, mid, head, nose])\nEOF\nsculta eval --strict --out model.glb < model.sculta; sculta inspect model.glb",
+   "output": "NOTE: scene has 5 objects, but exported/rendered only the last part ('snow') because --scene was not set. Pass --scene to export/render all 5 objects together.\nOK [39.11ms] parts=5\n- body: V=482 F=512 WT=ok NM=0 B=0 g=0 vol=0.515 bbox=[-0.50,-0.50,0.00]..[0.50,0.50,1.00] size=[1.00,1.00,1.00]\n  tags: surface(512)\n- head: V=482 F=512 WT=ok NM=0 B=0 g=0 vol=0.044 bbox=[-0.22,-0.22,1.63]..[0.22,0.22,2.07] size=[0.44,0.44,0.44]\n  tags: surface(512)\n- mid: V=482 F=512 WT=ok NM=0 B=0 g=0 vol=0.177 bbox=[-0.35,-0.35,0.95]..[0.35,0.35,1.65] size=[0.70,0.70,0.70]\n  tags: surface(512)\n- nose: V=33 F=33 WT=ok NM=0 B=0 g=0 vol=7.02e-4 bbox=[0.01,-0.05,1.80]..[0.29,0.05,1.90] size=[0.27,0.10,0.10]\n  tags: bottom(1) side(32)\n- snow: V=1378 F=2752 WT=ok NM=0 B=0 g=0 vol=0.734 bbox=[-0.50,-0.50,0.00]..[0.50,0.50,2.07] size=[1.00,1.00,2.07]\n  tags: side(32) surface(2720)\ndiff: +body (vol=0.515); +head (vol=0.044); +mid (vol=0.177); +nose (vol=7.02e-4); +snow (vol=0.734)\nOK [199.99ms]\n- model: V=1378 F=2752 WT=ok NM=0 B=0 g=0 vol=0.734 bbox=[-0.50,-0.50,0.00]..[0.50,0.50,2.07] size=[1.00,1.00,2.07]\n  tags: imported(2752)\nfeatures(model): size=[1.000,1.000,2.070] center=[0.000,0.000,1.035] sym=Y wall_min=0.436 wall_p01=0.436 wall_med=0.990\n  planes(16) (top 6 of 16):\n    oblique @ n=[-0.88,0.47,-0.10] d=0.446 area=0.010 center=[-0.435,0.232,0.451] span=[0.054,0.090,0.098]\n    oblique @ n=[-0.47,-0.88,-0.10] d=0.446 area=0.010 center=[-0.232,-0.435,0.451] span=[0.090,0.054,0.098]\n    oblique @ n=[0.47,0.88,-0.10] d=0.446 area=0.010 center=[0.232,0.435,0.451] span=[0.090,0.054,0.098]\n    oblique @ n=[0.88,-0.47,-0.10] d=0.446 area=0.010 center=[0.435,-0.232,0.451] span=[0.054,0.090,0.098]\n    oblique @ n=[-0.88,-0.47,-0.10] d=0.446 area=0.010 center=[-0.435,-0.232,0.451] span=[0.054,0.090,0.098]\n    oblique @ n=[-0.47,0.88,-0.10] d=0.446 area=0.010 center=[-0.232,0.435,0.451] span=[0.090,0.054,0.098]"
+  },
+  {
+   "type": "result",
+   "result": {},
+   "stderr": "\n[harness] episode over"
+  }
+ ]
+}

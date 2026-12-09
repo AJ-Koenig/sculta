@@ -735,16 +735,23 @@ def _norm(s: str) -> str:
     return re.sub(r"\s+", "", s or "")
 
 
+def redact_local(text: str) -> str:
+    """Strip the host's home folder and user name (Blender cache warnings, `ls -l` owners) from saved output."""
+    home = Path.home()
+    text = text.replace(str(home), "/Users/<user>")
+    return re.sub(rf"(?<![\w/.-]){re.escape(home.name)}(?![\w/.-])", "<user>", text)
+
+
 def save_episode(ep: Episode, out_dir: Path) -> Dict[str, Any]:
     row = summarize(ep)
     tdir = out_dir / "transcripts"
     tdir.mkdir(parents=True, exist_ok=True)
-    (tdir / f"{ep.key}.json").write_text(json.dumps({
+    (tdir / f"{ep.key}.json").write_text(redact_local(json.dumps({
         "summary": row,
         "prompt": {"system": SYSTEM_PROMPT, "user": user_prompt(ep.arm, ep.prop)},
         "attempts": ep.attempts,
         "log": ep.tool_log,
-    }, indent=1, default=str) + "\n")
+    }, indent=1, default=str)) + "\n")
     with WRITE_LOCK:
         with (out_dir / "trials.jsonl").open("a") as f:
             f.write(json.dumps(row) + "\n")
@@ -847,10 +854,33 @@ def build_report(rows: List[Dict[str, Any]], meta: Dict[str, Any]) -> str:
         if not rs:
             continue
         mean = lambda k: statistics.mean(r[k] for r in rs)  # noqa: E731
-        L.append(f"| {a} | {mean('prompt_tokens'):,.0f} | {mean('completion_tokens'):,.0f} | {mean('reasoning_tokens'):,.0f} | "
+        reas = "n/a" if meta.get("backend") == "claude-code" else f"{mean('reasoning_tokens'):,.0f}"
+        L.append(f"| {a} | {mean('prompt_tokens'):,.0f} | {mean('completion_tokens'):,.0f} | {reas} | "
                  f"{mean('tool_output_tokens'):,.0f} | {mean('doc_tokens'):,.0f} | {mean('error_tokens'):,.0f} | "
                  f"{mean('api_calls'):.1f} | {mean('tool_calls'):.1f} | {mean('attempts'):.1f} |")
+    if meta.get("backend") == "claude-code":
+        L.append("Claude Code streams thinking as an empty block with a signature, and each message's usage as of "
+                 "message_start. Completion is therefore the visible output (text + tool input, o200k), not billed "
+                 "output; hidden thinking is not in any column.\n")
     L.append("")
+
+    errs = Counter()
+    hinted = Counter()
+    eps = {}
+    for r in by_arm["sculta"]:
+        for e in r.get("errors_seen") or []:
+            k = re.sub(r"'[^']*'", "'…'", re.sub(r"line \d+", "line N", e.split("; fix")[0].split("; hint")[0]))[:100]
+            errs[k] += 1
+            hinted[k] += bool(re.search(r"; fix|; hint|fix line", e))
+            eps.setdefault(k, set()).add(r["key"])
+    if errs:
+        L.append(f"## Errors Sculta printed in any run, exploratory included ({sum(errs.values())} lines)\n")
+        L.append("| Error (normalised) | Times | Episodes | With a fix/hint |")
+        L.append("|---|---:|---:|---:|")
+        for k, n in errs.most_common():
+            cell = k.replace("|", "\\|")
+            L.append(f"| `` {cell} `` | {n} | {len(eps[k])} | {hinted[k]} |")
+        L.append("")
 
     sf = [r for r in by_arm["sculta"] if r["attempts"] and not r["first_try_pass"]]
     L.append(f"## Idioms in failed first Sculta attempts ({len(sf)} episodes)\n")
@@ -899,13 +929,42 @@ def load_rows(out_dir: Path) -> List[Dict[str, Any]]:
         if line.strip():
             r = json.loads(line)
             rows[r["key"]] = r  # last write wins (retries of api_error episodes)
+    meta_f = out_dir / "meta.json"
+    claude_code = meta_f.exists() and json.loads(meta_f.read_text()).get("backend") == "claude-code"
     # Re-derive the classification columns from the verbatim transcripts, so a refined idiom list or failure
     # taxonomy applies to finished runs without re-running models.
     for r in rows.values():
         t = out_dir / "transcripts" / f"{r['key']}.json"
         if not t.exists():
             continue
-        atts = json.loads(t.read_text()).get("attempts") or []
+        tr = json.loads(t.read_text())
+        if claude_code:
+            # Claude Code's stream-json carries each message's usage as of message_start, so output_tokens is a
+            # 1-20 token stub. Count the visible output instead (text + tool input, o200k). Thinking blocks arrive
+            # with an empty text and only a signature, so thinking is not counted: completion is a lower bound on
+            # billed output, biased in favour of whichever arm thinks more (see the results doc).
+            comp = reas = 0
+            for e in tr.get("log") or []:
+                if e.get("type") != "assistant":
+                    continue
+                for c in e.get("content") or []:
+                    if c.get("type") == "thinking":
+                        n = toks(c.get("thinking") or "")
+                        reas += n
+                    elif c.get("type") == "tool_use":
+                        n = toks(json.dumps(c.get("input") or {}))
+                    else:
+                        n = toks(c.get("text") or "")
+                    comp += n
+            r["completion_tokens"], r["reasoning_tokens"] = comp, reas
+            r["total_tokens"] = r["prompt_tokens"] + comp
+        # Every Sculta error line the agent saw, exploratory runs included (graded builds are a small subset).
+        r["errors_seen"] = []
+        for e in tr.get("log") or []:
+            if e.get("type") == "tool":
+                for m in re.finditer(r"ERR:[^\n]*", e.get("output") or ""):
+                    r["errors_seen"].append(m.group(0))
+        atts = tr.get("attempts") or []
         first = atts[0] if atts else None
         if first and not first["passed"]:
             r["first_fail_category"] = (sculta_failure_category(first) if r["arm"] == "sculta"

@@ -1,0 +1,205 @@
+{
+ "summary": {
+  "key": "sculta__claude-opus-5-5__rubber_duck__r0",
+  "arm": "sculta",
+  "model": "claude-opus-5-5",
+  "prop": "rubber_duck",
+  "category": "organic",
+  "rep": 0,
+  "first_try_pass": true,
+  "pass_within_3": true,
+  "passed_attempt": 1,
+  "attempts": 1,
+  "api_calls": 3,
+  "tool_calls": 3,
+  "nudges": 0,
+  "total_tokens": 15078,
+  "prompt_tokens": 15048,
+  "completion_tokens": 30,
+  "reasoning_tokens": 0,
+  "doc_tokens": 2209,
+  "error_tokens": 0,
+  "tool_output_tokens": 3254,
+  "cost_usd": 0.0,
+  "read_docs": true,
+  "end_reason": "passed",
+  "api_error": null,
+  "first_attempt_exec_ok": true,
+  "first_fail_category": null,
+  "first_attempt_idioms": [],
+  "first_error_line": "",
+  "unknown_names": [],
+  "fix_hints_shown": 0,
+  "fix_hints_adopted": 0,
+  "last_iou": 0.9957
+ },
+ "prompt": {
+  "system": "You are a coding agent with a `bash` tool. Your working directory is an empty scratch folder. Do the task, then reply DONE.",
+  "user": "Model a simple rubber duck as a single solid (Z-up, metres), facing +X, symmetric about Y=0. Body: an ellipsoid centred at (0, 0, 0.35) with semi-axes 0.6 (X), 0.42 (Y), 0.35 (Z), so it rests on Z=0. Head: a sphere of radius 0.28 centred at (0.35, 0, 0.85). Beak: a flattened ellipsoid centred at (0.68, 0, 0.82) with semi-axes 0.14 (X), 0.1 (Y), 0.05 (Z). Union body, head and beak into one watertight manifold mesh spanning X in [-0.6, 0.82], Y in [-0.42, 0.42], Z in [0.0, 1.13].\n\nBuild this with Sculta-Pipe, the scripting language of the `sculta` command-line tool (already on PATH). Write the script to model.sculta and run it with `sculta eval --strict < model.sculta`. The grader exports your result with `sculta eval --strict --out model.glb < model.sculta`. Reply DONE when the model is finished."
+ },
+ "attempts": [
+  {
+   "index": 1,
+   "argv": [
+    "eval",
+    "--strict",
+    "--json"
+   ],
+   "runs_in_call": 1,
+   "script": "body = sphere(1, segs=64, rings=32) | scale(0.6, 0.42, 0.35) | move(0, 0, 0.35)\nhead = sphere(0.28, segs=64, rings=32, at=(0.35, 0, 0.85))\nbeak = sphere(1, segs=48, rings=24) | scale(0.14, 0.1, 0.05) | move(0.68, 0, 0.82)\nduck = union([body, head, beak]) | color(1, 0.85, 0.1) | smooth(50)\n",
+   "rc": 0,
+   "stdout": "{\"ok\":true,\"elapsed_ms\":125.856625,\"parts\":{\"beak\":{\"verts\":1106,\"edges\":2256,\"faces\":1152,\"tris\":2208,\"euler\":2,\"genus\":0,\"watertight\":true,\"consistent_winding\":true,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"boundary_edges\":0,\"degenerate_faces\":0,\"nan_verts\":0,\"components\":1,\"signed_volume\":0.002911280005438633,\"volume\":0.002911280005438633,\"surface_area\":0.11455846741578847,\"bbox_min\":[0.54,-0.1,0.7699999999999999],\"bbox_max\":[0.8200000000000001,0.1,0.87],\"size\":[0.28,0.2,0.10000000000000009],\"tags\":{\"surface\":1152}},\"body\":{\"verts\":1986,\"edges\":4032,\"faces\":2048,\"tris\":3968,\"euler\":2,\"genus\":0,\"watertight\":true,\"consistent_winding\":true,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"boundary_edges\":0,\"degenerate_faces\":0,\"nan_verts\":0,\"components\":1,\"signed_volume\":0.3679700261968765,\"volume\":0.3679700261968765,\"surface_area\":2.5808169698582666,\"bbox_min\":[-0.6,-0.42,0.0],\"bbox_max\":[0.6,0.42,0.7],\"size\":[1.2,0.84,0.7],\"tags\":{\"surface\":2048}},\"duck\":{\"verts\":4583,\"edges\":13743,\"faces\":9162,\"tris\":9162,\"euler\":2,\"genus\":0,\"watertight\":true,\"consistent_winding\":true,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"boundary_edges\":0,\"degenerate_faces\":0,\"nan_verts\":0,\"components\":1,\"signed_volume\":0.45851712465330646,\"volume\":0.45851712465330646,\"surface_area\":3.4572464473179156,\"bbox_min\":[-0.6,-0.42,0.0],\"bbox_max\":[0.8200000000000001,0.42,1.13],\"size\":[1.42,0.84,1.13],\"tags\":{\"surface\":9162}},\"head\":{\"verts\":1986,\"edges\":4032,\"faces\":2048,\"tris\":3968,\"euler\":2,\"genus\":0,\"watertight\":true,\"consistent_winding\":true,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"boundary_edges\":0,\"degenerate_faces\":0,\"nan_verts\":0,\"components\":1,\"signed_volume\":0.09158365096455523,\"volume\":0.09158365096455523,\"surface_area\":0.9832264453786699,\"bbox_min\":[0.06999999999999995,-0.28,0.57],\"bbox_max\":[0.63,0.28,1.13],\"size\":[0.56,0.56,0.5599999999999999],\"tags\":{\"surface\":2048}}},\"diff\":\"+beak (vol=0.00291); +body (vol=0.368); +duck (vol=0.459); +head (vol=0.092)\",\"warnings\":[],\"text\":\"OK [125.86ms] parts=4\\n- beak: V=1106 F=1152 WT=ok NM=0 B=0 g=0 vol=0.00291 bbox=[0.54,-0.10,0.77]..[0.82,0.10,0.87] size=[0.28,0.20,0.10]\\n  tags: surface(1152)\\n- body: V=1986 F=2048 WT=ok NM=0 B=0 g=0 vol=0.368 bbox=[-0.60,-0.42,0.00]..[0.60,0.42,0.70] size=[1.20,0.84,0.70]\\n  tags: surface(2048)\\n- duck: V=4583 F=9162 WT=ok NM=0 B=0 g=0 vol=0.459 bbox=[-0.60,-0.42,0.00]..[0.82,0.42,1.13] size=[1.42,0.84,1.13]\\n  tags: surface(9162)\\n- head: V=1986 F=2048 WT=ok NM=0 B=0 g=0 vol=0.092 bbox=[0.07,-0.28,0.57]..[0.63,0.28,1.13] size=[0.56,0.56,0.56]\\n  tags: surface(2048)\\ndiff: +beak (vol=0.00291); +body (vol=0.368); +duck (vol=0.459); +head (vol=0.092)\"}\n",
+   "stderr": "",
+   "exec_ok": true,
+   "grade_diag": "OK [107.58ms] parts=4\n- beak: V=1106 F=1152 WT=ok NM=0 B=0 g=0 vol=0.00291 bbox=[0.54,-0.10,0.77]..[0.82,0.10,0.87] size=[0.28,0.20,0.10]\n  tags: surface(1152)\n- body: V=1986 F=2048 WT=ok NM=0 B=0 g=0 vol=0.368 bbox=[-0.60,-0.42,0.00]..[0.60,0.42,0.70] size=[1.20,0.84,0.70]\n  tags: surface(2048)\n- duck: V=4583 F=9162 WT=ok NM=0 B=0 g=0 vol=0.459 bbox=[-0.60,-0.42,0.00]..[0.82,0.42,1.13] size=[1.42,0.84,1.13]\n  tags: surface(9162)\n- head: V=1986 F=2048 WT=ok NM=0 B=0 g=0 vol=0.092 bbox=[0.07,-0.28,0.57]..[0.63,0.28,1.13] size=[0.56,0.56,0.56]\n  tags: surface(2048)\ndiff: +beak (vol=0.00291); +body (vol=0.368); +duck (vol=0.459); +head (vol=0.092)",
+   "grade": {
+    "graded": true,
+    "passed": true,
+    "fail_reasons": [],
+    "iou": 0.9957,
+    "chamfer": 0.01437,
+    "bbox_err": 0.0,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -0.6000000238418579,
+      -0.41999998688697815,
+      0.0
+     ],
+     [
+      0.8199999928474426,
+      0.41999998688697815,
+      1.1299999952316284
+     ]
+    ]
+   },
+   "passed": true,
+   "fix_hints": []
+  }
+ ],
+ "log": [
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "I need to learn the Sculta-Pipe language first."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_0189vT9q5MEd4YPrB3afraNs",
+     "name": "Bash",
+     "input": {
+      "command": "sculta --help; sculta eval --help; sculta help 2>&1 | head -50",
+      "description": "Show sculta CLI help"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1212,
+    "cache_read_input_tokens": 1796,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1212
+    },
+    "output_tokens": 6,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "toolu_0163fRjKSg6iWBGREct33Rfe",
+     "name": "Bash",
+     "input": {
+      "command": "sculta spec",
+      "description": "Print language spec"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2503,
+    "cache_read_input_tokens": 3008,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 2503
+    },
+    "output_tokens": 16,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQS9QQKEAgUGAI4AUIIdGhpbmtpbmcSDIeMnx12znKe9P+hCBoMPex9Wg/D+3/Tl6hXIjATRVOXocLiLLCnrH3S+LeaKhRovHrYPO4rKCMjo+IbCNEo9R8SlqAVm48FbJK8mzAqkgRw9d6Pgcr6QKGu4lTXAP5oM1ZaasnBMxM9olnScJHWheDH8h9LUVx5Qkl3w3mpPtDXoHm9ujQfpHz9+Py+5bLoXLcX8Phbb83iEwg423OoYX+ek+Si+gaMz0Xpzps5VKnG7eZxf8rCuN3p4Zgj/9Klbw5JeXUji1nG9Z96jomLnOtaJu14uDOvX/9iASKcqgUWsWzl+6S/qVBdXeCJtqBLfmN7QUapHE4IQpjIGha/S0KlLjiajeSjG8+BIJxSlD/qlhi8881c2Zqm/WaB3N+QNIngvzt/8Gplv6s0nYytn6qaCvtmHEqcOkyc7LESVWNxaJ1Z2/b8v7OTeLWhwJuPYfzMsvNvnAHLVxRiQfR5GILyfhKxDa1jqbEQyhVhtjzGnWIjIn6a7MQn01m/NTOKSaRU5+nSoNoXKNTah37Xn+NjuAJEgBNbHJeHBO9eaPQiJS3STjhMuV+scb6urKku+gv1rDfl0CPa0vI+YuSIr2WlQPan8e2OQyKoD6OHXE/WFxEVvrGENncK1WHFh1T8orc1yTJlvmxz8NrvqQCg2maD54sdO8ky6utepu/42v5CChyubgbSNQ1c1MeuikYV/ABrhWqreTG/KiLDMBWc8V4r/zbZtP6pM2NW4UC7UsU/wFF4W/2X+ksEoFwxmdthixNJPCZuqnca4/U54NxPmSyvTVGRHuXEli4orRQoBInt2hgB"
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01RfJCzpHUoQzCMk1DVRvL5S",
+     "name": "Bash",
+     "input": {
+      "command": "cat > model.sculta <<'EOF'\nbody = sphere(1, segs=64, rings=32) | scale(0.6, 0.42, 0.35) | move(0, 0, 0.35)\nhead = sphere(0.28, segs=64, rings=32, at=(0.35, 0, 0.85))\nbeak = sphere(1, segs=48, rings=24) | scale(0.14, 0.1, 0.05) | move(0.68, 0, 0.82)\nduck = union([body, head, beak]) | color(1, 0.85, 0.1) | smooth(50)\nEOF\nsculta eval --strict --json < model.sculta | head -c 2500",
+      "description": "Write and evaluate duck script"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1012,
+    "cache_read_input_tokens": 5511,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1012
+    },
+    "output_tokens": 8,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "tool",
+   "id": "toolu_0189vT9q5MEd4YPrB3afraNs",
+   "command": "sculta --help; sculta eval --help; sculta help 2>&1 | head -50",
+   "output": "sculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed\nERR: unknown flag '--help'. Run `sculta --help`.\nsculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_0163fRjKSg6iWBGREct33Rfe",
+   "command": "sculta spec",
+   "output": "Sculta-Pipe (Z-up, watertight, default m; scalars persist):\nname = expr | op (multi-line |; _tmp local; del(\"name\"); def f(a=1)=expr; [e for i in range(n)] (a mesh list pipes as its union; add/cut/union([..])); math +-*/ sqrt sin cos tan asin acos atan atan2 abs pi; last exports; pass --scene (CLI) or scene=true (MCP) to export/render ALL parts).\nPrims (at=(x,y,z)|[...], z0=Z, rot=(rx,ry,rz)):\nbox(sx,sy,sz) cyl(r,h,segs=32,axis=z) [6:k*60deg] cone(r0,r1,h,segs=32) sphere(r,segs=32,rings=) torus(R,r,segs=32,rings=) pipe(ro,ri,h)\nrevolve([(r,z),...],segs=32) extrude2d([(x,y),...],z0,z1,holes=) loft([(z,[(x,y),...]),...],t=0) sheet([[(x,y,z),...],...],t=0.02,closed=false) gear(z,m=,h=,bore=)\narc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r1,pitch,turns) text3d(\"T\",height=,depth=)\nOps (| or op(m,...); add/cut take at=):\nadd(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=z) shell(t,open_top=true) subsurf(levels=1,crease=false)\nbevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]\nmove(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)\nmat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units(\"mm\") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)\nTopics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst)"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01RfJCzpHUoQzCMk1DVRvL5S",
+   "command": "cat > model.sculta <<'EOF'\nbody = sphere(1, segs=64, rings=32) | scale(0.6, 0.42, 0.35) | move(0, 0, 0.35)\nhead = sphere(0.28, segs=64, rings=32, at=(0.35, 0, 0.85))\nbeak = sphere(1, segs=48, rings=24) | scale(0.14, 0.1, 0.05) | move(0.68, 0, 0.82)\nduck = union([body, head, beak]) | color(1, 0.85, 0.1) | smooth(50)\nEOF\nsculta eval --strict --json < model.sculta | head -c 2500",
+   "output": "{\"ok\":true,\"elapsed_ms\":125.856625,\"parts\":{\"beak\":{\"verts\":1106,\"edges\":2256,\"faces\":1152,\"tris\":2208,\"euler\":2,\"genus\":0,\"watertight\":true,\"consistent_winding\":true,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"boundary_edges\":0,\"degenerate_faces\":0,\"nan_verts\":0,\"components\":1,\"signed_volume\":0.002911280005438633,\"volume\":0.002911280005438633,\"surface_area\":0.11455846741578847,\"bbox_min\":[0.54,-0.1,0.7699999999999999],\"bbox_max\":[0.8200000000000001,0.1,0.87],\"size\":[0.28,0.2,0.10000000000000009],\"tags\":{\"surface\":1152}},\"body\":{\"verts\":1986,\"edges\":4032,\"faces\":2048,\"tris\":3968,\"euler\":2,\"genus\":0,\"watertight\":true,\"consistent_winding\":true,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"boundary_edges\":0,\"degenerate_faces\":0,\"nan_verts\":0,\"components\":1,\"signed_volume\":0.3679700261968765,\"volume\":0.3679700261968765,\"surface_area\":2.5808169698582666,\"bbox_min\":[-0.6,-0.42,0.0],\"bbox_max\":[0.6,0.42,0.7],\"size\":[1.2,0.84,0.7],\"tags\":{\"surface\":2048}},\"duck\":{\"verts\":4583,\"edges\":13743,\"faces\":9162,\"tris\":9162,\"euler\":2,\"genus\":0,\"watertight\":true,\"consistent_winding\":true,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"boundary_edges\":0,\"degenerate_faces\":0,\"nan_verts\":0,\"components\":1,\"signed_volume\":0.45851712465330646,\"volume\":0.45851712465330646,\"surface_area\":3.4572464473179156,\"bbox_min\":[-0.6,-0.42,0.0],\"bbox_max\":[0.8200000000000001,0.42,1.13],\"size\":[1.42,0.84,1.13],\"tags\":{\"surface\":9162}},\"head\":{\"verts\":1986,\"edges\":4032,\"faces\":2048,\"tris\":3968,\"euler\":2,\"genus\":0,\"watertight\":true,\"consistent_winding\":true,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"boundary_edges\":0,\"degenerate_faces\":0,\"nan_verts\":0,\"components\":1,\"signed_volume\":0.09158365096455523,\"volume\":0.09158365096455523,\"surface_area\":0.9832264453786699,\"bbox_min\":[0.06999999999999995,-0.28,0.57],\"bbox_max\":[0.63,0.28,1.13],\"size\":[0.56,0.56,0.5599999999999999],\"tags\":{\"surface\":2048}}},\"diff\":\"+beak (vol=0.00291); +body (vol=0.368); +duck (vol=0.459); +head (vol=0.092)\",\"warnings\":[],\"text\":\"OK [125.86ms] parts=4\\n- beak: V=1106 F=1152 WT=ok NM=0 B=0 g=0 vol=0.00291 bbox=[0.54,-0.10,0.77]..[0.82,0.10,0.87] size=[0.28,0.20,0.10]\\n  tags: surface(1152)\\n- body: V=1986 F=2048 WT=ok NM=0 B=0 g=0 vol=0.368 bbox=[-0.60,-0.42,0.00]..[0.60,0.42,0.70] size=[1.20,0.84,0.70]\\n  tags: surface(2048)\\n- duck: V=4583 F=9162 WT=ok NM=0 B=0 g=0 vol=0.459 bbox=[-0.60,-0.42,0.00]..[0.82,0.42,1.13] size=[1.42,0.84,1.13]\\n  tags: surface(9162)\\n- head: V=1986 F=2048 WT=ok NM=0 B=0 g=0 vol=0.092 bbox"
+  },
+  {
+   "type": "result",
+   "result": {},
+   "stderr": "\n[harness] episode over"
+  }
+ ]
+}

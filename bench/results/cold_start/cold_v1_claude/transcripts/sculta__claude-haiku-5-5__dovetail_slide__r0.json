@@ -1,0 +1,306 @@
+{
+ "summary": {
+  "key": "sculta__claude-haiku-5-5__dovetail_slide__r0",
+  "arm": "sculta",
+  "model": "claude-haiku-5-5",
+  "prop": "dovetail_slide",
+  "category": "mechanical",
+  "rep": 0,
+  "first_try_pass": true,
+  "pass_within_3": true,
+  "passed_attempt": 1,
+  "attempts": 1,
+  "api_calls": 5,
+  "tool_calls": 5,
+  "nudges": 0,
+  "total_tokens": 38087,
+  "prompt_tokens": 38048,
+  "completion_tokens": 39,
+  "reasoning_tokens": 0,
+  "doc_tokens": 4594,
+  "error_tokens": 0,
+  "tool_output_tokens": 6047,
+  "cost_usd": 0.0,
+  "read_docs": true,
+  "end_reason": "passed",
+  "api_error": null,
+  "first_attempt_exec_ok": true,
+  "first_fail_category": null,
+  "first_attempt_idioms": [],
+  "first_error_line": "",
+  "unknown_names": [],
+  "fix_hints_shown": 0,
+  "fix_hints_adopted": 0,
+  "last_iou": 0.9617
+ },
+ "prompt": {
+  "system": "You are a coding agent with a `bash` tool. Your working directory is an empty scratch folder. Do the task, then reply DONE.",
+  "user": "Model a dovetail slide block as a single solid (Z-up, metres). Block: X in [-1.0, 1.0], Y in [-0.6, 0.6], Z in [0.0, 0.6]. A dovetail groove runs the full X length along the top face, centred on Y=0: its cross-section (in the YZ plane) is a trapezoid that is 0.4 wide at the top face (Y in [-0.2, 0.2] at Z=0.6) and widens to 0.7 at its floor (Y in [-0.35, 0.35] at Z=0.3). Two mounting through-holes of radius 0.1 run along Z from the groove floor to the bottom face at (X, Y) = (-0.7, 0) and (0.7, 0). Result: one watertight manifold mesh spanning X in [-1.0, 1.0], Y in [-0.6, 0.6], Z in [0.0, 0.6].\n\nBuild this with Sculta-Pipe, the scripting language of the `sculta` command-line tool (already on PATH). Write the script to model.sculta and run it with `sculta eval --strict < model.sculta`. The grader exports your result with `sculta eval --strict --out model.glb < model.sculta`. Reply DONE when the model is finished."
+ },
+ "attempts": [
+  {
+   "index": 1,
+   "argv": [
+    "eval",
+    "--strict",
+    "--out",
+    "/tmp/dovetail_model/check.glb",
+    "model.sculta"
+   ],
+   "runs_in_call": 2,
+   "script": "block = box(2, 1.2, 0.6) | move(0, 0, 0.3)\ngroove = extrude2d([(-0.35, 0.3), (0.35, 0.3), (0.25, 0.7), (-0.25, 0.7)], -1.2, 1.2) | rot(90, 0, 90)\nhole_l = cyl(0.1, 2) | move(-0.7, 0, 0)\nhole_r = cyl(0.1, 2) | move(0.7, 0, 0)\nresult = block | cut(groove) | cut(hole_l) | cut(hole_r)\nresult\n",
+   "rc": 0,
+   "stdout": "OK [3.06ms] parts=5\n- block: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=1.440 bbox=[-1.00,-0.60,0.00]..[1.00,0.60,0.60] size=[2.00,1.20,0.60]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\n- groove: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.576 bbox=[-1.20,-0.35,0.30]..[1.20,0.35,0.70] size=[2.40,0.70,0.40]\n  tags: bottom(1) side(4) top(1)\n- hole_l: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.062 bbox=[-0.80,-0.10,-1.00]..[-0.60,0.10,1.00] size=[0.20,0.20,2.00]\n  tags: bottom(1) side(32) top(1)\n- hole_r: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.062 bbox=[0.60,-0.10,-1.00]..[0.80,0.10,1.00] size=[0.20,0.20,2.00]\n  tags: bottom(1) side(32) top(1)\n- result: V=144 F=292 WT=ok NM=0 B=0 g=2 vol=1.046 bbox=[-1.00,-0.60,0.00]..[1.00,0.60,0.60] size=[2.00,1.20,0.60]\n  tags: back(2) bottom(70) front(2) left(6) right(6) side(202) top(4)\ndiff: +block (vol=1.440); +groove (vol=0.576); +hole_l (vol=0.062); +hole_r (vol=0.062); +result (vol=1.046)\n",
+   "stderr": "NOTE: scene has 5 objects, but exported/rendered only the last part ('result') because --scene was not set. Pass --scene to export/render all 5 objects together.\n",
+   "exec_ok": true,
+   "grade_diag": "OK [6.33ms] parts=5\n- block: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=1.440 bbox=[-1.00,-0.60,0.00]..[1.00,0.60,0.60] size=[2.00,1.20,0.60]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\n- groove: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.576 bbox=[-1.20,-0.35,0.30]..[1.20,0.35,0.70] size=[2.40,0.70,0.40]\n  tags: bottom(1) side(4) top(1)\n- hole_l: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.062 bbox=[-0.80,-0.10,-1.00]..[-0.60,0.10,1.00] size=[0.20,0.20,2.00]\n  tags: bottom(1) side(32) top(1)\n- hole_r: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.062 bbox=[0.60,-0.10,-1.00]..[0.80,0.10,1.00] size=[0.20,0.20,2.00]\n  tags: bottom(1) side(32) top(1)\n- result: V=144 F=292 WT=ok NM=0 B=0 g=2 vol=1.046 bbox=[-1.00,-0.60,0.00]..[1.00,0.60,0.60] size=[2.00,1.20,0.60]\n  tags: back(2) bottom(70) front(2) left(6) right(6) side(202) top(4)\ndiff: +block (vol=1.440); +groove (vol=0.576); +hole_l (vol=0.062); +hole_r (vol=0.062); +result (vol=1.046)",
+   "grade": {
+    "graded": true,
+    "passed": true,
+    "fail_reasons": [],
+    "iou": 0.9617,
+    "chamfer": 0.02766,
+    "bbox_err": 0.0,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -1.0,
+      -0.6000000238418579,
+      0.0
+     ],
+     [
+      1.0,
+      0.6000000238418579,
+      0.6000000238418579
+     ]
+    ]
+   },
+   "passed": true,
+   "fix_hints": []
+  }
+ ],
+ "log": [
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQS7QUKEAgUGAI4AUIIdGhpbmtpbmcSDBrfb9fql46PHFJyKhoM4FvGmf0jv87LQpEuIjAbBURU+LF8+kXta4laKSNXrjMJ4ZeeK/rASyVItGKi+nTLUv4nRzQcD6Ii97fIAncqigVkYKCanEwrkAd3sj6f+tV4MAmM7Zh8cf113I/QDwOrsP3KJML1VvaMWDelDp9h/t8aH1KhZU4yly2HxUYyFx2Iwz1Jgj+KpZN5wSUfFZg0Sg1sCWOlujFhmn9e+s/TeZ8T7oCuiy5fomB2bwOJrmWmM/t3zb6UKGvcwqY+wLsr1yjWBLQ0TbRyoWT/nT7ePCJPQCX0z784xJTJ84iloz9SxJqZjnesdgPlmRu3wXAV4smxv2VJDPOpDXxtSAsMfdM3cHmovg6903axYzgQl3JJ/w5PqtvlTCN77dqCEFyob7LZWd3C+2GoKmkxq+cCYGnqqYm0C1CxWSp62z6ur8GY//SRKHqjOZy6CPKEnAUzBEl1UH64gQuvJlklLMkYBVRU91Sztycba0tIXdSb2hhpCXrz+cpPMw9ZhhqH60nmy720K2yZc4WcwmH9fUg3fIWhiu5KtO2K6l2OmK7jc1nM5nLMUWNnmM3WoNHLb/KsLswSj4NggcQB8InTePWCE3PblnyCDa4z4ESixJj2wQrnUos/zo1Rpqv1Xhim4XrA2ek34FyATTR1uAXYA+t1lHcnoLrF1JX4Kb+W/nSK57qz/C/S3diZmWpTwSFLXnculum5n6XGfDu34UEvnz2Fl+dqor1w676LApgbNdZ7uKSClWMrFocHqn2yF8z8SJhhM7bR8CL7QZqzBBRs/hiekW9IdCMK24KmisgJP9i6o03FJeHgFubaxlA3bIiafPcLHuhUMZqQFqQJBL8IBeCHP30z6EHdhT/WYtuv8gpZ3ftHozjTjeOBL0ERzGjOhw7GxTYZDjli9iVbefUKOXISgzJi4s3W+fOOnFl1wAregHc+xmmEOq4IetVF3xgB"
+    },
+    {
+     "type": "text",
+     "text": "I don't know Sculta-Pipe's syntax yet, so I'll check the CLI's built-in help first."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01EseLqCSszK5Pn5wCFFG8fV",
+     "name": "Bash",
+     "input": {
+      "command": "ls -la && sculta --help 2>&1 | head -100",
+      "description": "List work dir and show sculta help"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1281,
+    "cache_read_input_tokens": 1912,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1281
+    },
+    "output_tokens": 3,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "toolu_01QA9ewhGt288trh2U1GGdP8",
+     "name": "Bash",
+     "input": {
+      "command": "sculta spec 2>&1 | head -300",
+      "description": "Show Sculta-Pipe language spec"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1557,
+    "cache_read_input_tokens": 3193,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1557
+    },
+    "output_tokens": 16,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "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"
+    },
+    {
+     "type": "text",
+     "text": "The spec gives the primitives. Next I'll check whether `box` and `extrude2d` are centred or corner-based, and how `rot` maps axes, using a throwaway probe."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_019ciyWXRNnoZ2NmkLJYvRJp",
+     "name": "Bash",
+     "input": {
+      "command": "cd /tmp && mkdir -p probe_sc && cd probe_sc && cat > p1.sculta <<'EOF'\nb = box(2,1.2,0.6)\nb\nEOF\nsculta eval --strict --out p1.glb p1.sculta; echo \"rc=$?\"; sculta inspect --json p1.glb 2>&1 | head -40\ncat > p2.sculta <<'EOF'\nextrude2d([(0,0),(1,0),(1,2),(0,2)], 0, 3)\nEOF\nsculta eval --strict --out p2.glb p2.sculta; echo \"rc=$?\"; sculta inspect --json p2.glb 2>&1 | head -40",
+      "description": "Probe box and extrude2d coordinate conventions"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1121,
+    "cache_read_input_tokens": 4750,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1121
+    },
+    "output_tokens": 6,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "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"
+    },
+    {
+     "type": "text",
+     "text": "Findings so far: `box` is centred on the origin, while `extrude2d` uses absolute corner coordinates. Next I'll find the rotation that maps a profile drawn in (Y,Z) onto the X-extrusion axis."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01C4qCJeCWAiTxp8iAZguFY5",
+     "name": "Bash",
+     "input": {
+      "command": "cd /tmp/probe_sc && for r in \"0,90,0\" \"90,0,90\" \"0,-90,0\" \"90,0,0\" \"0,0,90\" ; do cat > r.sculta <<EOF\nextrude2d([(0,0),(1,0),(1,2),(0,2)], 0, 3) | rot($r)\nEOF\necho \"rot($r):\"; sculta eval --strict r.sculta 2>&1 | grep bbox; done\ncat > c.sculta <<'EOF'\ncyl(0.1, 0.6)\nEOF\nsculta eval --strict c.sculta 2>&1 | grep bbox",
+      "description": "Probe rotation mappings and cylinder placement"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 5145,
+    "cache_read_input_tokens": 5871,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 5145
+    },
+    "output_tokens": 6,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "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"
+    },
+    {
+     "type": "text",
+     "text": "The rotation `rot(90,0,90)` maps local (x,y,z) to (Y,Z,X), which is what I need. Now I'll write the full model and run it."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_011wCYY5PpV3qqDKum416YHc",
+     "name": "Bash",
+     "input": {
+      "command": "mkdir -p /tmp/dovetail_model && cd /tmp/dovetail_model && cat > model.sculta <<'EOF'\nblock = box(2, 1.2, 0.6) | move(0, 0, 0.3)\ngroove = extrude2d([(-0.35, 0.3), (0.35, 0.3), (0.25, 0.7), (-0.25, 0.7)], -1.2, 1.2) | rot(90, 0, 90)\nhole_l = cyl(0.1, 2) | move(-0.7, 0, 0)\nhole_r = cyl(0.1, 2) | move(0.7, 0, 0)\nresult = block | cut(groove) | cut(hole_l) | cut(hole_r)\nresult\nEOF\nsculta eval --strict model.sculta; echo \"rc=$?\"; sculta inspect --json /dev/null >/dev/null 2>&1; sculta eval --strict --out /tmp/dovetail_model/check.glb model.sculta >/dev/null 2>&1; sculta inspect check.glb 2>&1 | head -30",
+      "description": "Write dovetail model script and evaluate it"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2192,
+    "cache_read_input_tokens": 11016,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 2192
+    },
+    "output_tokens": 8,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01EseLqCSszK5Pn5wCFFG8fV",
+   "command": "ls -la && sculta --help 2>&1 | head -100",
+   "output": "total 0\ndrwxr-xr-x@  3 <user>  staff   96 Dec  9 07:14 .\ndrwx------@ 13 <user>  staff  416 Dec  9 07:14 ..\ndrwxr-xr-x@  2 <user>  staff   64 Dec  9 07:14 .tmp\nsculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01QA9ewhGt288trh2U1GGdP8",
+   "command": "sculta spec 2>&1 | head -300",
+   "output": "Sculta-Pipe (Z-up, watertight, default m; scalars persist):\nname = expr | op (multi-line |; _tmp local; del(\"name\"); def f(a=1)=expr; [e for i in range(n)] (a mesh list pipes as its union; add/cut/union([..])); math +-*/ sqrt sin cos tan asin acos atan atan2 abs pi; last exports; pass --scene (CLI) or scene=true (MCP) to export/render ALL parts).\nPrims (at=(x,y,z)|[...], z0=Z, rot=(rx,ry,rz)):\nbox(sx,sy,sz) cyl(r,h,segs=32,axis=z) [6:k*60deg] cone(r0,r1,h,segs=32) sphere(r,segs=32,rings=) torus(R,r,segs=32,rings=) pipe(ro,ri,h)\nrevolve([(r,z),...],segs=32) extrude2d([(x,y),...],z0,z1,holes=) loft([(z,[(x,y),...]),...],t=0) sheet([[(x,y,z),...],...],t=0.02,closed=false) gear(z,m=,h=,bore=)\narc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r1,pitch,turns) text3d(\"T\",height=,depth=)\nOps (| or op(m,...); add/cut take at=):\nadd(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=z) shell(t,open_top=true) subsurf(levels=1,crease=false)\nbevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]\nmove(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)\nmat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units(\"mm\") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)\nTopics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst)"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_019ciyWXRNnoZ2NmkLJYvRJp",
+   "command": "cd /tmp && mkdir -p probe_sc && cd probe_sc && cat > p1.sculta <<'EOF'\nb = box(2,1.2,0.6)\nb\nEOF\nsculta eval --strict --out p1.glb p1.sculta; echo \"rc=$?\"; sculta inspect --json p1.glb 2>&1 | head -40\ncat > p2.sculta <<'EOF'\nextrude2d([(0,0),(1,0),(1,2),(0,2)], 0, 3)\nEOF\nsculta eval --strict --out p2.glb p2.sculta; echo \"rc=$?\"; sculta inspect --json p2.glb 2>&1 | head -40",
+   "output": "OK [4.26ms] parts=1\n- b: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=1.440 bbox=[-1.00,-0.60,-0.30]..[1.00,0.60,0.30] size=[2.00,1.20,0.60]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\ndiff: +b (vol=1.440)\nrc=0\n{\"elapsed_ms\":1.108292,\"features\":{\"bbox_max\":[1.0,0.6000000238418579,0.30000001192092896],\"bbox_min\":[-1.0,-0.6000000238418579,-0.30000001192092896],\"center\":[0.0,0.0,0.0],\"cylinders\":[],\"planes\":[{\"area\":2.4000000953674316,\"bbox_max\":[1.0,0.6000000238418579,0.30000001192092896],\"bbox_min\":[-1.0,-0.6000000238418579,0.30000001192092896],\"centroid\":[0.0,0.0,0.30000001192092896],\"face_count\":2,\"normal\":[0.0,0.0,1.0],\"offset\":0.30000001192092896,\"orientation\":\"+z\",\"span\":[2.0,1.2000000476837158,0.0]},{\"area\":2.4000000953674316,\"bbox_max\":[1.0,0.6000000238418579,-0.30000001192092896],\"bbox_min\":[-1.0,-0.6000000238418579,-0.30000001192092896],\"centroid\":[0.0,0.0,-0.30000001192092896],\"face_count\":2,\"normal\":[0.0,0.0,-1.0],\"offset\":0.30000001192092896,\"orientation\":\"-z\",\"span\":[2.0,1.2000000476837158,0.0]},{\"area\":1.2000000476837158,\"bbox_max\":[1.0,0.6000000238418579,0.30000001192092896],\"bbox_min\":[-1.0,0.6000000238418579,-0.30000001192092896],\"centroid\":[0.0,0.6000000238418579,0.0],\"face_count\":2,\"normal\":[0.0,1.0,0.0],\"offset\":0.6000000238418579,\"orientation\":\"+y\",\"span\":[2.0,0.0,0.6000000238418579]},{\"area\":1.2000000476837158,\"bbox_max\":[1.0,-0.6000000238418579,0.30000001192092896],\"bbox_min\":[-1.0,-0.6000000238418579,-0.30000001192092896],\"centroid\":[0.0,-0.6000000238418579,0.0],\"face_count\":2,\"normal\":[0.0,-1.0,0.0],\"offset\":0.6000000238418579,\"orientation\":\"-y\",\"span\":[2.0,0.0,0.6000000238418579]},{\"area\":0.7200000572204601,\"bbox_max\":[1.0,0.6000000238418579,0.30000001192092896],\"bbox_min\":[1.0,-0.6000000238418579,-0.30000001192092896],\"centroid\":[1.0,0.0,0.0],\"face_count\":2,\"normal\":[1.0,0.0,0.0],\"offset\":1.0,\"orientation\":\"+x\",\"span\":[0.0,1.2000000476837158,0.6000000238418579]},{\"area\":0.7200000572204601,\"bbox_max\":[-1.0,0.6000000238418579,0.30000001192092896],\"bbox_min\":[-1.0,-0.6000000238418579,-0.30000001192092896],\"centroid\":[-1.0,0.0,0.0],\"face_count\":2,\"normal\":[-1.0,0.0,0.0],\"offset\":1.0,\"orientation\":\"-x\",\"span\":[0.0,1.2000000476837158,0.6000000238418579]}],\"size\":[2.0,1.2000000476837158,0.6000000238418579],\"surface_area\":8.640000400543215,\"symmetry\":[true,true,true],\"wall_thickness\":{\"median\":1.2000000476837158,\"min\":0.6000000238418579,\"p01\":0.6000000238418579,\"samples\":12}},\"invariants\":{\"bbox_max\":[1.0,0.6000000238418579,0.30000001192092896],\"bbox_min\":[-1.0,-0.6000000238418579,-0.30000001192092896],\"boundary_edges\":0,\"components\":1,\"consistent_winding\":true,\"degenerate_faces\":0,\"edges\":18,\"euler\":2,\"faces\":12,\"genus\":0,\"nan_verts\":0,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"signed_volume\":1.4400001144409202,\"size\":[2.0,1.2000000476837158,0.6000000238418579],\"surface_area\":8.640000400543215,\"tags\":{\"imported\":12},\"tris\":12,\"verts\":8,\"volume\":1.4400001144409202,\"watertight\":true},\"ok\":true,\"part\":\"p1\",\"text\":\"OK [1.11ms]\\n- p1: V=8 F=12 WT=ok NM=0 B=0 g=0 vol=1.440 bbox=[-1.00,-0.60,-0.30]..[1.00,0.60,0.30] size=[2.00,1.20,0.60]\\n  tags: imported(12)\\nfeatures(p1): size=[2.000,1.200,0.600] center=[0.000,0.000,0.000] sym=XYZ wall_min=0.600 wall_p01=0.600 wall_med=1.200\\n  planes(6):\\n    +z @ z=0.300 area=2.400 center=[0.000,0.000,0.300] span=[2.000,1.200,0.000]\\n    -z @ z=-0.300 area=2.400 center=[0.000,0.000,-0.300] span=[2.000,1.200,0.000]\\n    +y @ y=0.600 area=1.200 center=[0.000,0.600,0.000] span=[2.000,0.000,0.600]\\n    -y @ y=-0.600 area=1.200 center=[0.000,-0.600,0.000] span=[2.000,0.000,0.600]\\n    +x @ x=1.000 area=0.720 center=[1.000,0.000,0.000] span=[0.000,1.200,0.600]\\n    -x @ x=-1.000 area=0.720 center=[-1.000,0.000,0.000] span=[0.000,1.200,0.600]\",\"unit\":\"m\"}\nOK [0.09ms] parts=1\n- result: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=6.000 bbox=[0.00,0.00,0.00]..[1.00,2.00,3.00] size=[1.00,2.00,3.00]\n  tags: bottom(1) side(4) top(1)\ndiff: +result (vol=6.000)\nrc=0\n{\"elapsed_ms\":0.13699999999999998,\"features\":{\"bbox_max\":[1.0,2.0,3.0],\"bbox_min\":[0.0,-0.0,0.0],\"center\":[0.5,1.0,1.5],\"cylinders\":[],\"planes\":[{\"area\":6.0,\"bbox_max\":[1.0,2.0,3.0],\"bbox_min\":[1.0,-0.0,0.0],\"centroid\":[1.0,1.0,1.5],\"face_count\":2,\"normal\":[1.0,0.0,0.0],\"offset\":1.0,\"orientation\":\"+x\",\"span\":[0.0,2.0,3.0]},{\"area\":6.0,\"bbox_max\":[0.0,2.0,3.0],\"bbox_min\":[0.0,-0.0,0.0],\"centroid\":[0.0,1.0,1.5],\"face_count\":2,\"normal\":[-1.0,0.0,0.0],\"offset\":0.0,\"orientation\":\"-x\",\"span\":[0.0,2.0,3.0]},{\"area\":3.0,\"bbox_max\":[1.0,2.0,3.0],\"bbox_min\":[0.0,2.0,0.0],\"centroid\":[0.5,2.0,1.5],\"face_count\":2,\"normal\":[0.0,1.0,0.0],\"offset\":2.0,\"orientation\":\"+y\",\"span\":[1.0,0.0,3.0]},{\"area\":3.0,\"bbox_max\":[1.0,-0.0,3.0],\"bbox_min\":[0.0,-0.0,0.0],\"centroid\":[0.5,0.0,1.5],\"face_count\":2,\"normal\":[0.0,-1.0,0.0],\"offset\":0.0,\"orientation\":\"-y\",\"span\":[1.0,0.0,3.0]},{\"area\":2.0,\"bbox_max\":[1.0,2.0,3.0],\"bbox_min\":[0.0,-0.0,3.0],\"centroid\":[0.5,1.0,3.0],\"face_count\":2,\"normal\":[0.0,0.0,1.0],\"offset\":3.0,\"orientation\":\"+z\",\"span\":[1.0,2.0,0.0]},{\"area\":2.0,\"bbox_max\":[1.0,2.0,0.0],\"bbox_min\":[0.0,-0.0,0.0],\"centroid\":[0.5,1.0,0.0],\"face_count\":2,\"normal\":[0.0,0.0,-1.0],\"offset\":0.0,\"orientation\":\"-z\",\"span\":[1.0,2.0,0.0]}],\"size\":[1.0,2.0,3.0],\"surface_area\":22.0,\"symmetry\":[true,true,true],\"wall_thickness\":{\"median\":2.0,\"min\":1.0,\"p01\":1.0,\"samples\":12}},\"invariants\":{\"bbox_max\":[1.0,2.0,3.0],\"bbox_min\":[0.0,-0.0,0.0],\"boundary_edges\":0,\"components\":1,\"consistent_winding\":true,\"degenerate_faces\":0,\"edges\":18,\"euler\":2,\"faces\":12,\"genus\":0,\"nan_verts\":0,\"non_manifold_edges\":0,\"non_manifold_verts\":0,\"signed_volume\":6.0,\"size\":[1.0,2.0,3.0],\"surface_area\":22.0,\"tags\":{\"imported\":12},\"tris\":12,\"verts\":8,\"volume\":6.0,\"watertight\":true},\"ok\":true,\"part\":\"p2\",\"text\":\"OK [0.14ms]\\n- p2: V=8 F=12 WT=ok NM=0 B=0 g=0 vol=6.000 bbox=[0.00,-0.00,0.00]..[1.00,2.00,3.00] size=[1.00,2.00,3.00]\\n  tags: imported(12)\\nfeatures(p2): size=[1.000,2.000,3.000] center=[0.500,1.000,1.500] sym=XYZ wall_min=1.000 wall_p01=1.000 wall_med=2.000\\n  planes(6):\\n    +x @ x=1.000 area=6.000 center=[1.000,1.000,1.500] span=[0.000,2.000,3.000]\\n    -x @ x=0.000 area=6.000 center=[0.000,1.000,1.500] span=[0.000,2.000,3.000]\\n    +y @ y=2.000 area=3.000 center=[0.500,2.000,1.500] span=[1.000,0.000,3.000]\\n    -y @ y=0.000 area=3.000 center=[0.500,0.000,1.500] span=[1.000,0.000,3.000]\\n    +z @ z=3.000 area=2.000 center=[0.500,1.000,3.000] span=[1.000,2.000,0.000]\\n    -z @ z=0.000 area=2.000 center=[0.500,1.000,0.000] span=[1.000,2.000,0.000]\",\"unit\":\"m\"}"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01C4qCJeCWAiTxp8iAZguFY5",
+   "command": "cd /tmp/probe_sc && for r in \"0,90,0\" \"90,0,90\" \"0,-90,0\" \"90,0,0\" \"0,0,90\" ; do cat > r.sculta <<EOF\nextrude2d([(0,0),(1,0),(1,2),(0,2)], 0, 3) | rot($r)\nEOF\necho \"rot($r):\"; sculta eval --strict r.sculta 2>&1 | grep bbox; done\ncat > c.sculta <<'EOF'\ncyl(0.1, 0.6)\nEOF\nsculta eval --strict c.sculta 2>&1 | grep bbox",
+   "output": "rot(0,90,0):\n- result: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=6.000 bbox=[0.00,0.00,-1.00]..[3.00,2.00,0.00] size=[3.00,2.00,1.00]\nrot(90,0,90):\n- result: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=6.000 bbox=[-0.00,-0.00,0.00]..[3.00,1.00,2.00] size=[3.00,1.00,2.00]\nrot(0,-90,0):\n- result: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=6.000 bbox=[-3.00,0.00,0.00]..[0.00,2.00,1.00] size=[3.00,2.00,1.00]\nrot(90,0,0):\n- result: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=6.000 bbox=[0.00,-3.00,0.00]..[1.00,0.00,2.00] size=[1.00,3.00,2.00]\nrot(0,0,90):\n- result: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=6.000 bbox=[-2.00,0.00,0.00]..[0.00,1.00,3.00] size=[2.00,1.00,3.00]\n- result: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.019 bbox=[-0.10,-0.10,-0.30]..[0.10,0.10,0.30] size=[0.20,0.20,0.60]"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_011wCYY5PpV3qqDKum416YHc",
+   "command": "mkdir -p /tmp/dovetail_model && cd /tmp/dovetail_model && cat > model.sculta <<'EOF'\nblock = box(2, 1.2, 0.6) | move(0, 0, 0.3)\ngroove = extrude2d([(-0.35, 0.3), (0.35, 0.3), (0.25, 0.7), (-0.25, 0.7)], -1.2, 1.2) | rot(90, 0, 90)\nhole_l = cyl(0.1, 2) | move(-0.7, 0, 0)\nhole_r = cyl(0.1, 2) | move(0.7, 0, 0)\nresult = block | cut(groove) | cut(hole_l) | cut(hole_r)\nresult\nEOF\nsculta eval --strict model.sculta; echo \"rc=$?\"; sculta inspect --json /dev/null >/dev/null 2>&1; sculta eval --strict --out /tmp/dovetail_model/check.glb model.sculta >/dev/null 2>&1; sculta inspect check.glb 2>&1 | head -30",
+   "output": "OK [4.16ms] parts=5\n- block: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=1.440 bbox=[-1.00,-0.60,0.00]..[1.00,0.60,0.60] size=[2.00,1.20,0.60]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\n- groove: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.576 bbox=[-1.20,-0.35,0.30]..[1.20,0.35,0.70] size=[2.40,0.70,0.40]\n  tags: bottom(1) side(4) top(1)\n- hole_l: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.062 bbox=[-0.80,-0.10,-1.00]..[-0.60,0.10,1.00] size=[0.20,0.20,2.00]\n  tags: bottom(1) side(32) top(1)\n- hole_r: V=64 F=34 WT=ok NM=0 B=0 g=0 vol=0.062 bbox=[0.60,-0.10,-1.00]..[0.80,0.10,1.00] size=[0.20,0.20,2.00]\n  tags: bottom(1) side(32) top(1)\n- result: V=144 F=292 WT=ok NM=0 B=0 g=2 vol=1.046 bbox=[-1.00,-0.60,0.00]..[1.00,0.60,0.60] size=[2.00,1.20,0.60]\n  tags: back(2) bottom(70) front(2) left(6) right(6) side(202) top(4)\ndiff: +block (vol=1.440); +groove (vol=0.576); +hole_l (vol=0.062); +hole_r (vol=0.062); +result (vol=1.046)\nrc=0\nOK [1.60ms]\n- check: V=144 F=292 WT=ok NM=0 B=0 g=2 vol=1.046 bbox=[-1.00,-0.60,0.00]..[1.00,0.60,0.60] size=[2.00,1.20,0.60]\n  tags: imported(292)\nfeatures(check): size=[2.000,1.200,0.600] center=[0.000,0.000,0.300] sym=XY wall_min=0.202 wall_p01=0.202 wall_med=0.300\n  planes(10) (top 6 of 10):\n    -z @ z=0.000 area=2.338 center=[0.000,0.000,0.000] span=[2.000,1.200,0.000]\n    +z @ z=0.300 area=1.338 center=[0.000,0.000,0.300] span=[2.000,0.700,0.000]\n    +y @ y=0.600 area=1.200 center=[0.000,0.600,0.300] span=[2.000,0.000,0.600]\n    -y @ y=-0.600 area=1.200 center=[0.000,-0.600,0.300] span=[2.000,0.000,0.600]\n    +z @ z=0.600 area=0.650 center=[0.000,-0.438,0.600] span=[2.000,0.325,0.000]\n    +z @ z=0.600 area=0.650 center=[0.000,0.438,0.600] span=[2.000,0.325,0.000]\n  cylinders(2):\n    bore axis=+z r=0.100 d=0.200 h=0.300 center=[-0.700,0.000,0.150] arc=360deg\n    bore axis=+z r=0.100 d=0.200 h=0.300 center=[0.700,0.000,0.150] arc=360deg"
+  },
+  {
+   "type": "result",
+   "result": {},
+   "stderr": "\n[harness] episode over"
+  }
+ ]
+}

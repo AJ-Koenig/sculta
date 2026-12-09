@@ -1,0 +1,359 @@
+{
+ "summary": {
+  "key": "sculta__claude-sonnet-5-5__vent_grille__r0",
+  "arm": "sculta",
+  "model": "claude-sonnet-5-5",
+  "prop": "vent_grille",
+  "category": "mechanical",
+  "rep": 0,
+  "first_try_pass": false,
+  "pass_within_3": true,
+  "passed_attempt": 2,
+  "attempts": 2,
+  "api_calls": 6,
+  "tool_calls": 4,
+  "nudges": 0,
+  "total_tokens": 37802,
+  "prompt_tokens": 37722,
+  "completion_tokens": 80,
+  "reasoning_tokens": 0,
+  "doc_tokens": 2262,
+  "error_tokens": 0,
+  "tool_output_tokens": 3220,
+  "cost_usd": 0.0,
+  "read_docs": true,
+  "end_reason": "passed",
+  "api_error": null,
+  "first_attempt_exec_ok": true,
+  "first_fail_category": "geometry: normal_cons",
+  "first_attempt_idioms": [],
+  "first_error_line": "",
+  "unknown_names": [],
+  "fix_hints_shown": 0,
+  "fix_hints_adopted": 0,
+  "last_iou": 1.0
+ },
+ "prompt": {
+  "system": "You are a coding agent with a `bash` tool. Your working directory is an empty scratch folder. Do the task, then reply DONE.",
+  "user": "Model a flat vent grille plate as a single solid (Z-up, metres). Plate: X in [-1.2, 1.2], Y in [-0.8, 0.8], Z in [0.0, 0.08]. Cut 5 rectangular through-slots, each 0.16 wide in X and spanning Y in [-0.5, 0.5], centred at X = -0.8, -0.4, 0.0, 0.4 and 0.8. Cut 4 round mounting through-holes of radius 0.07 at (X, Y) = (\u00b11.05, \u00b10.65). Result: one watertight manifold mesh spanning X in [-1.2, 1.2], Y in [-0.8, 0.8], Z in [0.0, 0.08].\n\nBuild this with Sculta-Pipe, the scripting language of the `sculta` command-line tool (already on PATH). Write the script to model.sculta and run it with `sculta eval --strict < model.sculta`. The grader exports your result with `sculta eval --strict --out model.glb < model.sculta`. Reply DONE when the model is finished."
+ },
+ "attempts": [
+  {
+   "index": 1,
+   "argv": [
+    "eval",
+    "--strict",
+    "--out",
+    "model.glb"
+   ],
+   "runs_in_call": 6,
+   "script": "plate = box(2.4,1.6,0.08,at=(0,0,0.04))\nslots = [box(0.16,1.0,0.2,at=(-0.8+0.4*i,0,0.04)) for i in range(5)]\nh1 = [cyl(0.07,0.2,at=(-1.05+2.1*i,-0.65,0.04)) for i in range(2)]\nh2 = [cyl(0.07,0.2,at=(-1.05+2.1*i,0.65,0.04)) for i in range(2)]\nplate | cut(union(slots)) | cut(union(h1)) | cut(union(h2))\n",
+   "rc": 0,
+   "stdout": "OK [7.98ms] parts=1\n- plate: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.307 bbox=[-1.20,-0.80,0.00]..[1.20,0.80,0.08] size=[2.40,1.60,0.08]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\ndiff: +plate (vol=0.307)\n",
+   "stderr": "",
+   "exec_ok": true,
+   "grade_diag": "OK [19.35ms] parts=1\n- plate: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.307 bbox=[-1.20,-0.80,0.00]..[1.20,0.80,0.08] size=[2.40,1.60,0.08]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\ndiff: +plate (vol=0.307)",
+   "grade": {
+    "graded": true,
+    "passed": false,
+    "fail_reasons": [
+     "normal_cons=0.796<0.85"
+    ],
+    "iou": 0.8099,
+    "chamfer": 0.02521,
+    "bbox_err": 0.0,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -1.2000000476837158,
+      -0.800000011920929,
+      0.0
+     ],
+     [
+      1.2000000476837158,
+      0.800000011920929,
+      0.07999999821186066
+     ]
+    ]
+   },
+   "passed": false,
+   "fix_hints": []
+  },
+  {
+   "index": 2,
+   "argv": [
+    "eval",
+    "--strict",
+    "--out",
+    "model.glb"
+   ],
+   "runs_in_call": 2,
+   "script": "slots = [box(0.16,1.0,0.2,at=(-0.8+0.4*i,0,0.04)) for i in range(5)]\nh1 = [cyl(0.07,0.2,at=(-1.05+2.1*i,-0.65,0.04)) for i in range(2)]\nh2 = [cyl(0.07,0.2,at=(-1.05+2.1*i,0.65,0.04)) for i in range(2)]\nplate = box(2.4,1.6,0.08,at=(0,0,0.04)) | cut(union(slots)) | cut(union(h1)) | cut(union(h2))\n",
+   "rc": 0,
+   "stdout": "OK [7.62ms] parts=1\n- plate: V=308 F=648 WT=ok NM=0 B=0 g=9 vol=0.238 bbox=[-1.20,-0.80,-0.00]..[1.20,0.80,0.08] size=[2.40,1.60,0.08]\n  tags: back(12) bottom(172) front(12) left(12) right(12) side(256) top(172)\ndiff: +plate (vol=0.238)\n",
+   "stderr": "",
+   "exec_ok": true,
+   "grade_diag": "OK [17.89ms] parts=1\n- plate: V=308 F=648 WT=ok NM=0 B=0 g=9 vol=0.238 bbox=[-1.20,-0.80,-0.00]..[1.20,0.80,0.08] size=[2.40,1.60,0.08]\n  tags: back(12) bottom(172) front(12) left(12) right(12) side(256) top(172)\ndiff: +plate (vol=0.238)",
+   "grade": {
+    "graded": true,
+    "passed": true,
+    "fail_reasons": [],
+    "iou": 1.0,
+    "chamfer": 0.02107,
+    "bbox_err": 0.0,
+    "watertight": true,
+    "components": 1,
+    "bbox": [
+     [
+      -1.2000000476837158,
+      -0.800000011920929,
+      -6.938893903907228e-18
+     ],
+     [
+      1.2000000476837158,
+      0.800000011920929,
+      0.07999999821186066
+     ]
+    ]
+   },
+   "passed": true,
+   "fix_hints": []
+  }
+ ],
+ "log": [
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "I need to learn the language first."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01DYc4262k2GCvaux6tBpjnr",
+     "name": "Bash",
+     "input": {
+      "command": "sculta --help 2>&1 | head -50; sculta help 2>&1 | head -80"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1200,
+    "cache_read_input_tokens": 1912,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1200
+    },
+    "output_tokens": 8,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "toolu_013HR8ycAKC68HovRR8ptj1o",
+     "name": "Bash",
+     "input": {
+      "command": "sculta spec"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 2442,
+    "cache_read_input_tokens": 3112,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 2442
+    },
+    "output_tokens": 16,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQSjwUKEAgUGAI4AUIIdGhpbmtpbmcSDAB1tCU6/WlabjDKmRoMmHa73QeptWuYOMnlIjCODOXisbNkVdnBcGvuY1r9fDMx9jZZublpw+C4TAMVYb61LeuxM9k/iAW/bHVmfuEqrATeHoxSGvfOQoZzrAKZf24sykVdZ00FM/MK1RIkhD6xQxGQx+u8HaaMIb2E+Bf7+ZXcG2xhampqEkDWySnzpwlT+coIUN33Dnw2Tdc+Y7abwMACPoyY3TCHHdwM3KbjjkDre7B/rDNf4vGsNlGm7TTXsNKeOzhSs5xqpahExZ+Q/OV2dy7bW7luDdPBc+q5o5roeJfg/NocSJc9aEesGyEIwOak73i9UhixBrkvtKpXfevkS2njNH9rtbTM6/7Hz+dJW9NK2/KAvQGnGplP/J0+yJOxP66fypu3HYPqyyeCbT9gSUAixvD91Xt5P+w6Nc4pIX6GE6lMIgZ6TB8dnzvC8UrfQ0LIYP6Ng4chHh/CTkREmkag+Becc9Oafyd70bNvp+WLxXy9ivSZeZGLqRswV9Y+KkGFUDl8NIZM5cwD3CGG8yfxYCUBiy+2t+tQGfPhwKOKgtsSQqMY+mX1WLsVvRi89tPpkZxdwm3RjHNHXCvtwV+k78GoMEPRDCFZscNH5PaxAGaqJvS0I9rV4Rit69XQQDXmZkurL+g5VTU3rKTkjSfgMc/tCVqMSZvAaqrLnujVSQ96m8qZZUlJKsQElOnfOX7Zut1V61zKQgGe6AwxAzaeSdVRWj3AH0Y28wre9UL347db2eqbxl7VJJ9i6mhTcwIQVG79/ADZ5jKmlW+tZNCA9zbP1AyFmxJyTGxLvQU9aepI+PV80++uvAt6Lv+i1kcn2TbNVwLMGAE="
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_019pUaF8BUUQJpPxYuxvDzbM",
+     "name": "Bash",
+     "input": {
+      "command": "cat > model.sculta <<'EOF'\nplate = box(2.4,1.6,0.08,at=(0,0,0.04))\nslots = [box(0.16,1.0,0.2,at=(-0.8+0.4*i,0,0.04)) for i in range(5)]\nholes = [cyl(0.07,0.2,at=(sx*1.05,sy*0.65,0.04)) for sx in [-1,1] for sy in [-1,1]]\nplate | cut(union(slots)) | cut(union(holes))\nEOF\nsculta eval --strict < model.sculta; sculta eval --strict --out model.glb < model.sculta && sculta inspect model.glb"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 987,
+    "cache_read_input_tokens": 5554,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 987
+    },
+    "output_tokens": 6,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "tool_use",
+     "id": "toolu_01Xga7p3bJ32mM3pvvTgqf9r",
+     "name": "Bash",
+     "input": {
+      "command": "cat > model.sculta <<'EOF'\nplate = box(2.4,1.6,0.08,at=(0,0,0.04))\nslots = [box(0.16,1.0,0.2,at=(-0.8+0.4*i,0,0.04)) for i in range(5)]\nholes = [cyl(0.07,0.2,at=((2*(i%2)-1)*1.05,(2*(i//2)-1)*0.65,0.04)) for i in range(4)]\nplate | cut(union(slots)) | cut(union(holes))\nEOF\nsculta eval --strict < model.sculta; sculta eval --strict --out model.glb < model.sculta && sculta inspect model.glb"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 378,
+    "cache_read_input_tokens": 6541,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 378
+    },
+    "output_tokens": 16,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "Avoid `//`."
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01Ar81rNNyFgXcfZj46Gt2mt",
+     "name": "Bash",
+     "input": {
+      "command": "cat > model.sculta <<'EOF'\nplate = box(2.4,1.6,0.08,at=(0,0,0.04))\nslots = [box(0.16,1.0,0.2,at=(-0.8+0.4*i,0,0.04)) for i in range(5)]\nh1 = [cyl(0.07,0.2,at=(-1.05+2.1*i,-0.65,0.04)) for i in range(2)]\nh2 = [cyl(0.07,0.2,at=(-1.05+2.1*i,0.65,0.04)) for i in range(2)]\nplate | cut(union(slots)) | cut(union(h1)) | cut(union(h2))\nEOF\nsculta eval --strict < model.sculta; sculta eval --strict --out model.glb < model.sculta && sculta inspect model.glb"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 324,
+    "cache_read_input_tokens": 6919,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 324
+    },
+    "output_tokens": 26,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "assistant",
+   "content": [
+    {
+     "type": "thinking",
+     "thinking": "",
+     "signature": "CAQSmAYKEAgUGAI4AUIIdGhpbmtpbmcSDMdmlvaWjAazcxKtyhoMZ6rcleMg0ND6OWOTIjC9qdjPwPbDaJ8W66/LeRKnRT9lOZNr5jlrjdC7PVytfT/AOHtBs/K/Y5VD3i9Bc2EqtQWX8NId2msteRJyTp/txZHwHGw9fbTgECYyhqtRPZHeljN3cf1wUKG7ejJhZ7hoY2zTYD6HgodWg1/aBcAEKA37rbxYRr0OfX3ETm3fGJgJFrWLqFyRcLS5eMlwXcXNAVkCQivZSKjXRC5mIFZVr/660i3Fz6Rg8Z+o6IvfzSkMQ3GgTDFZFI3FKDzr7t2+xotsCpl/HbyrjoTq83Wtld63L3VUjVUcyO19i818CuNlbRuJZ8Ruz7emHrLgs//uTU32QJ2vn7cHYMqhjj8UudCNPZttysvUA7dVHCq5G2DRYzMwwrJUrvX4NGU2EKKTBRcgJ43W/fQuvxR0avpI0a6afXEhvFNGVN9Ppx4P9ZVt82ZBm73L431KybFX9PHakd9JhF2lkf9MgoLR74Yz0jJ7t1S1MwnPmJyqjuWlv3NjK+a1sLs53N5QAWSOs7nSZDb5qQZq9q3uMSYUG0wd06xu/p4C+bpan3eBU0gh7D+1CNyS/akFUF8oU9PNSkfM/l+yYniWu2kAmDqgw8EtjLdIP84pdJ4Cj79tjOifOsjY+RQlnZrLyq1BVrxVaC4AO5rL5amwW5YGyhXeqHc0qA19wu0QwShiTGU+Pcs4RB1wMdiERvlClcNAAw3YzpbnCVbNSFEnZgs/ZhGTCW66MhzkOiL/mPnopHPBd9aRJp6JUqSmxGOBEYn3xa7D4QSjzf083I3iA+ac48NuSCXnl7fasYdzPh6762xBEZLS1hE4saYuJKBH3IFJSueLXT3ZgNGsfogPNhHUlquW/ZMTnOx1rWhS6yO8WdGLhMwadhs+GXdJCS+eGOYS1PU1MOXEDF9TVzLzV4kM9tKlD+JWzo/cXpH6kXbLN17zkMt87eAkrSoLdC+Q5YSxAzneuSFQJ6Ls50zrTsjRbDZN3l2yUq/bnle4/h0YAQ=="
+    },
+    {
+     "type": "tool_use",
+     "id": "toolu_01Fg14w4PbSahQgD5wxmywM4",
+     "name": "Bash",
+     "input": {
+      "command": "cat > model.sculta <<'EOF'\nslots = [box(0.16,1.0,0.2,at=(-0.8+0.4*i,0,0.04)) for i in range(5)]\nh1 = [cyl(0.07,0.2,at=(-1.05+2.1*i,-0.65,0.04)) for i in range(2)]\nh2 = [cyl(0.07,0.2,at=(-1.05+2.1*i,0.65,0.04)) for i in range(2)]\nplate = box(2.4,1.6,0.08,at=(0,0,0.04)) | cut(union(slots)) | cut(union(h1)) | cut(union(h2))\nEOF\nsculta eval --strict < model.sculta; sculta eval --strict --out model.glb < model.sculta && sculta inspect model.glb | head -3"
+     },
+     "caller": {
+      "type": "direct"
+     }
+    }
+   ],
+   "usage": {
+    "input_tokens": 2,
+    "cache_creation_input_tokens": 1098,
+    "cache_read_input_tokens": 7243,
+    "cache_creation": {
+     "ephemeral_5m_input_tokens": 0,
+     "ephemeral_1h_input_tokens": 1098
+    },
+    "output_tokens": 8,
+    "service_tier": "standard",
+    "inference_geo": "global",
+    "speed": "standard"
+   }
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01DYc4262k2GCvaux6tBpjnr",
+   "command": "sculta --help 2>&1 | head -50; sculta help 2>&1 | head -80",
+   "output": "sculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed\nsculta 0.4.6 \u2014 pure-Rust headless 3D polyhedral modeling engine for AI agents\n\nUSAGE:\nsculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\nsculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\nsculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\nsculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\nsculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\nsculta spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\nsculta version | --version | -V\nsculta --help\n\nKEY OPTIONS:\n--scene               Export/render/draw ALL named parts together\n(default without --scene exports ONLY the last-modified part)\n--out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .blend)\n--render PNG          Render studio preview PNG (combine with --scene for full assembly)\n--view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n--size PX             Preview PNG size in pixels (default: 512)\n--camera FILE         Render one JSON camera frame (eye, target, up, width, height,\nand ortho_height or fov_y_degrees)\n--draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n--unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n--strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n--critique            Run deterministic craftsmanship lint & assembly contact checks\n--contact-tolerance L Absolute NEAR_GAP window in model units (default: 5e-4 * scene diagonal)\n--report-disjoint     Also list DISJOINT pairs in the contact graph\n--json                Emit machine-readable JSON observation to stdout\n--pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n--smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\nEXAMPLES:\nsculta eval --scene --out scene.glb --render preview.png scene.sculta\nsculta spec --topic deform     # also: curves, uv, remesh, scene\n\nEXIT CODES:\n0  Success\n1  Script, I/O, or export error\n2  Invalid CLI usage or flag\n3  Strict manifold/invariant check failed"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_013HR8ycAKC68HovRR8ptj1o",
+   "command": "sculta spec",
+   "output": "Sculta-Pipe (Z-up, watertight, default m; scalars persist):\nname = expr | op (multi-line |; _tmp local; del(\"name\"); def f(a=1)=expr; [e for i in range(n)] (a mesh list pipes as its union; add/cut/union([..])); math +-*/ sqrt sin cos tan asin acos atan atan2 abs pi; last exports; pass --scene (CLI) or scene=true (MCP) to export/render ALL parts).\nPrims (at=(x,y,z)|[...], z0=Z, rot=(rx,ry,rz)):\nbox(sx,sy,sz) cyl(r,h,segs=32,axis=z) [6:k*60deg] cone(r0,r1,h,segs=32) sphere(r,segs=32,rings=) torus(R,r,segs=32,rings=) pipe(ro,ri,h)\nrevolve([(r,z),...],segs=32) extrude2d([(x,y),...],z0,z1,holes=) loft([(z,[(x,y),...]),...],t=0) sheet([[(x,y,z),...],...],t=0.02,closed=false) gear(z,m=,h=,bore=)\narc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r1,pitch,turns) text3d(\"T\",height=,depth=)\nOps (| or op(m,...); add/cut take at=):\nadd(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=z) shell(t,open_top=true) subsurf(levels=1,crease=false)\nbevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]\nmove(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)\nmat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units(\"mm\") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)\nTopics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst)"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_019pUaF8BUUQJpPxYuxvDzbM",
+   "command": "cat > model.sculta <<'EOF'\nplate = box(2.4,1.6,0.08,at=(0,0,0.04))\nslots = [box(0.16,1.0,0.2,at=(-0.8+0.4*i,0,0.04)) for i in range(5)]\nholes = [cyl(0.07,0.2,at=(sx*1.05,sy*0.65,0.04)) for sx in [-1,1] for sy in [-1,1]]\nplate | cut(union(slots)) | cut(union(holes))\nEOF\nsculta eval --strict < model.sculta; sculta eval --strict --out model.glb < model.sculta && sculta inspect model.glb",
+   "output": "Exit code 1\nERR: line 3: list comprehension: expected 'range(...)' after 'in', got '['\nERR: line 3: list comprehension: expected 'range(...)' after 'in', got '['"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01Xga7p3bJ32mM3pvvTgqf9r",
+   "command": "cat > model.sculta <<'EOF'\nplate = box(2.4,1.6,0.08,at=(0,0,0.04))\nslots = [box(0.16,1.0,0.2,at=(-0.8+0.4*i,0,0.04)) for i in range(5)]\nholes = [cyl(0.07,0.2,at=((2*(i%2)-1)*1.05,(2*(i//2)-1)*0.65,0.04)) for i in range(4)]\nplate | cut(union(slots)) | cut(union(holes))\nEOF\nsculta eval --strict < model.sculta; sculta eval --strict --out model.glb < model.sculta && sculta inspect model.glb",
+   "output": "Exit code 1\nERR: line 3: unexpected '/'\nERR: line 3: unexpected '/'"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01Ar81rNNyFgXcfZj46Gt2mt",
+   "command": "cat > model.sculta <<'EOF'\nplate = box(2.4,1.6,0.08,at=(0,0,0.04))\nslots = [box(0.16,1.0,0.2,at=(-0.8+0.4*i,0,0.04)) for i in range(5)]\nh1 = [cyl(0.07,0.2,at=(-1.05+2.1*i,-0.65,0.04)) for i in range(2)]\nh2 = [cyl(0.07,0.2,at=(-1.05+2.1*i,0.65,0.04)) for i in range(2)]\nplate | cut(union(slots)) | cut(union(h1)) | cut(union(h2))\nEOF\nsculta eval --strict < model.sculta; sculta eval --strict --out model.glb < model.sculta && sculta inspect model.glb",
+   "output": "OK [12.72ms] parts=1\n- plate: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.307 bbox=[-1.20,-0.80,0.00]..[1.20,0.80,0.08] size=[2.40,1.60,0.08]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\ndiff: +plate (vol=0.307)\nOK [7.98ms] parts=1\n- plate: V=8 F=6 WT=ok NM=0 B=0 g=0 vol=0.307 bbox=[-1.20,-0.80,0.00]..[1.20,0.80,0.08] size=[2.40,1.60,0.08]\n  tags: back(1) bottom(1) front(1) left(1) right(1) top(1)\ndiff: +plate (vol=0.307)\nOK [1.24ms]\n- model: V=8 F=12 WT=ok NM=0 B=0 g=0 vol=0.307 bbox=[-1.20,-0.80,0.00]..[1.20,0.80,0.08] size=[2.40,1.60,0.08]\n  tags: imported(12)\nfeatures(model): size=[2.400,1.600,0.080] center=[0.000,0.000,0.040] sym=XYZ wall_min=0.080 wall_p01=0.080 wall_med=1.600\n  planes(6):\n    +z @ z=0.080 area=3.840 center=[0.000,0.000,0.080] span=[2.400,1.600,0.000]\n    -z @ z=0.000 area=3.840 center=[0.000,0.000,0.000] span=[2.400,1.600,0.000]\n    +y @ y=0.800 area=0.192 center=[0.000,0.800,0.040] span=[2.400,0.000,0.080]\n    -y @ y=-0.800 area=0.192 center=[0.000,-0.800,0.040] span=[2.400,0.000,0.080]\n    +x @ x=1.200 area=0.128 center=[1.200,0.000,0.040] span=[0.000,1.600,0.080]\n    -x @ x=-1.200 area=0.128 center=[-1.200,0.000,0.040] span=[0.000,1.600,0.080]"
+  },
+  {
+   "type": "tool",
+   "id": "toolu_01Fg14w4PbSahQgD5wxmywM4",
+   "command": "cat > model.sculta <<'EOF'\nslots = [box(0.16,1.0,0.2,at=(-0.8+0.4*i,0,0.04)) for i in range(5)]\nh1 = [cyl(0.07,0.2,at=(-1.05+2.1*i,-0.65,0.04)) for i in range(2)]\nh2 = [cyl(0.07,0.2,at=(-1.05+2.1*i,0.65,0.04)) for i in range(2)]\nplate = box(2.4,1.6,0.08,at=(0,0,0.04)) | cut(union(slots)) | cut(union(h1)) | cut(union(h2))\nEOF\nsculta eval --strict < model.sculta; sculta eval --strict --out model.glb < model.sculta && sculta inspect model.glb | head -3",
+   "output": "OK [18.06ms] parts=1\n- plate: V=308 F=648 WT=ok NM=0 B=0 g=9 vol=0.238 bbox=[-1.20,-0.80,-0.00]..[1.20,0.80,0.08] size=[2.40,1.60,0.08]\n  tags: back(12) bottom(172) front(12) left(12) right(12) side(256) top(172)\ndiff: +plate (vol=0.238)\nOK [7.62ms] parts=1\n- plate: V=308 F=648 WT=ok NM=0 B=0 g=9 vol=0.238 bbox=[-1.20,-0.80,-0.00]..[1.20,0.80,0.08] size=[2.40,1.60,0.08]\n  tags: back(12) bottom(172) front(12) left(12) right(12) side(256) top(172)\ndiff: +plate (vol=0.238)\nOK [5.43ms]\n- model: V=308 F=648 WT=ok NM=0 B=0 g=9 vol=0.238 bbox=[-1.20,-0.80,-0.00]..[1.20,0.80,0.08] size=[2.40,1.60,0.08]\n  tags: imported(648)"
+  },
+  {
+   "type": "result",
+   "result": {},
+   "stderr": "\n[harness] episode over"
+  }
+ ]
+}
