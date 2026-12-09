@@ -1267,7 +1267,16 @@ impl BitWriter {
 /// Zero-dependency pure-Rust L1-streaming PNG encoder (2-row ring buffer = ~3 KB instead of 786 KB!).
 /// Combines PNG Sub-filter + RFC 1951 Fixed-Huffman LZ77/RLE + incremental Adler-32 in one L1-hot pass.
 fn encode_png_rgb(w: u32, h: u32, rgb: &[u8]) -> Vec<u8> {
-    let row_len = (w as usize) * 3;
+    encode_png_px(w, h, rgb, 3)
+}
+
+/// Encode straight-alpha RGBA8 pixels (row-major, `w * h * 4` bytes) as a PNG (colour type 6).
+pub fn encode_png_rgba(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
+    encode_png_px(w, h, rgba, 4)
+}
+
+fn encode_png_px(w: u32, h: u32, rgb: &[u8], bpp: usize) -> Vec<u8> {
+    let row_len = (w as usize) * bpp;
     let stride = 1 + row_len;
     let raw_len = (h as usize) * stride;
     let check_stride = stride <= 32768;
@@ -1290,11 +1299,11 @@ fn encode_png_rgb(w: u32, h: u32, rgb: &[u8]) -> Vec<u8> {
         cur_row[0] = 1u8;
         let off = y * row_len;
         let src_row = &rgb[off..off + row_len];
-        cur_row[1..4].copy_from_slice(&src_row[0..3]);
-        for ((d, &cur), &left) in cur_row[4..]
+        cur_row[1..1 + bpp].copy_from_slice(&src_row[0..bpp]);
+        for ((d, &cur), &left) in cur_row[1 + bpp..]
             .iter_mut()
-            .zip(&src_row[3..])
-            .zip(&src_row[..row_len - 3])
+            .zip(&src_row[bpp..])
+            .zip(&src_row[..row_len - bpp])
         {
             *d = cur.wrapping_sub(left);
         }
@@ -1416,7 +1425,7 @@ fn encode_png_rgb(w: u32, h: u32, rgb: &[u8]) -> Vec<u8> {
     ihdr[0..4].copy_from_slice(&w.to_be_bytes());
     ihdr[4..8].copy_from_slice(&h.to_be_bytes());
     ihdr[8] = 8; // bit depth
-    ihdr[9] = 2; // color type 2 = truecolor RGB
+    ihdr[9] = if bpp == 4 { 6 } else { 2 }; // colour type 6 = RGBA, 2 = truecolor RGB
     ihdr[10] = 0; // compression
     ihdr[11] = 0; // filter
     ihdr[12] = 0; // interlace
@@ -1690,5 +1699,23 @@ mod camera_tests {
             }
             assert!(count[1] > 100 && count[0] > 4 * count[1], "{count:?}");
         });
+    }
+}
+
+#[cfg(test)]
+mod png_rgba_tests {
+    use super::encode_png_rgba;
+
+    #[test]
+    fn rgba_png_has_colour_type_6_and_its_chunks() {
+        let (w, h) = (3u32, 2u32);
+        let px: Vec<u8> = (0..w * h * 4).map(|i| (i * 37 % 251) as u8).collect();
+        let png = encode_png_rgba(w, h, &px);
+        assert_eq!(&png[..8], &[137, 80, 78, 71, 13, 10, 26, 10]);
+        assert_eq!(&png[12..16], b"IHDR");
+        assert_eq!(&png[16..24], &[0, 0, 0, 3, 0, 0, 0, 2]);
+        assert_eq!((png[24], png[25]), (8, 6), "8-bit RGBA");
+        assert_eq!(&png[png.len() - 8..png.len() - 4], b"IEND");
+        assert!(png.windows(4).any(|c| c == b"IDAT"));
     }
 }
