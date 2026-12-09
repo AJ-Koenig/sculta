@@ -1,0 +1,4573 @@
+{
+ "seed": 358,
+ "count": 300,
+ "metrics": {
+  "programs": 302,
+  "exported": 302,
+  "eval_errors": 0,
+  "no_stamp": 0,
+  "solids": 338,
+  "analytic_solid_ratio": 0.9970414201183432,
+  "analytic_face_ratio": 0.07499559556032481,
+  "downgrades": 1,
+  "demoted_faces": 4,
+  "downgrade_reasons": {
+   "lift failed: degenerate facet": 1
+  },
+  "analytic_solid_ratio_by_family": {
+   "assembly": 1.0,
+   "bent_flange": 0.9474,
+   "bevel": 1.0,
+   "bolt_circle": 1.0,
+   "bracket": 1.0,
+   "counterbore": 1.0,
+   "cross_drill": 1.0,
+   "fixture": 1.0,
+   "gear": 1.0,
+   "oblique_cut": 1.0,
+   "plate_holes": 1.0,
+   "revolve_shaft": 1.0,
+   "shell": 1.0,
+   "sphere_pocket": 1.0,
+   "tee": 1.0,
+   "thread_nut": 1.0,
+   "torus_groove": 1.0
+  },
+  "occt_invalid": 0,
+  "missed_defects": 0,
+  "vol_err_max": 9.821211619182885e-05,
+  "vol_err_p50": 6.194924323413595e-08
+ },
+ "programs": [
+  {
+   "id": "issue358_nut",
+   "family": "fixture",
+   "digest": "57bf7b256b67",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    3039
+   ],
+   "fallback": null
+  },
+  {
+   "id": "issue358_bend45",
+   "family": "fixture",
+   "digest": "3ceebbd4cbcd",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    20,
+    21
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00000",
+   "family": "plate_holes",
+   "digest": "62f017f22bee",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00001",
+   "family": "counterbore",
+   "digest": "1b9780a73b7f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00002",
+   "family": "cross_drill",
+   "digest": "84759850606c",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00003",
+   "family": "tee",
+   "digest": "9a0124f63ce7",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00004",
+   "family": "sphere_pocket",
+   "digest": "6ea40b519ff4",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00005",
+   "family": "torus_groove",
+   "digest": "34c5fa6b2038",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00006",
+   "family": "revolve_shaft",
+   "digest": "d88e3a1bf014",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00007",
+   "family": "oblique_cut",
+   "digest": "aa5720e62ee4",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00008",
+   "family": "bevel",
+   "digest": "e43f2242c415",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    26
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00009",
+   "family": "shell",
+   "digest": "1165a8d33d35",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00010",
+   "family": "thread_nut",
+   "digest": "cc0199c27a04",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    1887
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00011",
+   "family": "bent_flange",
+   "digest": "8ac73c999860",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    26
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00012",
+   "family": "gear",
+   "digest": "4e624b9168bf",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    358,
+    358
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00013",
+   "family": "bolt_circle",
+   "digest": "2f0119b3ddb4",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00014",
+   "family": "bracket",
+   "digest": "a88a1652dc72",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    15,
+    15
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00015",
+   "family": "assembly",
+   "digest": "91dc48af4c9b",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    89,
+    2533
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00016",
+   "family": "plate_holes",
+   "digest": "662a3445cd5f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00017",
+   "family": "counterbore",
+   "digest": "aa6923467980",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00018",
+   "family": "cross_drill",
+   "digest": "7f76963346dd",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00019",
+   "family": "tee",
+   "digest": "c8e8e80f5d9a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00020",
+   "family": "sphere_pocket",
+   "digest": "7dfad4741c23",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00021",
+   "family": "torus_groove",
+   "digest": "2139ba69b149",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00022",
+   "family": "revolve_shaft",
+   "digest": "a18955ffbe9a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00023",
+   "family": "oblique_cut",
+   "digest": "448888649e1e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00024",
+   "family": "bevel",
+   "digest": "3352ccc37edb",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    22,
+    22
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00025",
+   "family": "shell",
+   "digest": "f912fdb3fe22",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00026",
+   "family": "thread_nut",
+   "digest": "598dd6009cdd",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    14,
+    2944
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00027",
+   "family": "bent_flange",
+   "digest": "896db6323568",
+   "status": "faceted",
+   "solids": [
+    0,
+    1
+   ],
+   "faces": [
+    0,
+    87
+   ],
+   "fallback": "sculta_solid: lift failed: degenerate facet"
+  },
+  {
+   "id": "p00028",
+   "family": "gear",
+   "digest": "8051697645e1",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    382,
+    382
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00029",
+   "family": "bolt_circle",
+   "digest": "5fcc691faa97",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00030",
+   "family": "bracket",
+   "digest": "174a20bd8509",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00031",
+   "family": "assembly",
+   "digest": "f1ccad8a3168",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    99,
+    3364
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00032",
+   "family": "plate_holes",
+   "digest": "8648c93a8af1",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00033",
+   "family": "counterbore",
+   "digest": "3a967eb6b54c",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00034",
+   "family": "cross_drill",
+   "digest": "4790262ead49",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00035",
+   "family": "tee",
+   "digest": "9dc68e10b7d1",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00036",
+   "family": "sphere_pocket",
+   "digest": "d631ed08fa6e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00037",
+   "family": "torus_groove",
+   "digest": "a4f465fe0664",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00038",
+   "family": "revolve_shaft",
+   "digest": "26d76da4d893",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00039",
+   "family": "oblique_cut",
+   "digest": "0a4781550a74",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00040",
+   "family": "bevel",
+   "digest": "a2320e45f552",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    22,
+    22
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00041",
+   "family": "shell",
+   "digest": "1a641b3eb9da",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00042",
+   "family": "thread_nut",
+   "digest": "4558e269f1f9",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    114,
+    3159
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00043",
+   "family": "bent_flange",
+   "digest": "32f10874ec27",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    32,
+    32
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00044",
+   "family": "gear",
+   "digest": "e728e8c11173",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    238,
+    238
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00045",
+   "family": "bolt_circle",
+   "digest": "55aca26fc97f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    12,
+    12
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00046",
+   "family": "bracket",
+   "digest": "d47b3ab9f233",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    15,
+    15
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00047",
+   "family": "assembly",
+   "digest": "542bb28233ae",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    26,
+    3621
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00048",
+   "family": "plate_holes",
+   "digest": "1c025715b335",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00049",
+   "family": "counterbore",
+   "digest": "8039eb7ab36f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00050",
+   "family": "cross_drill",
+   "digest": "db8a3869c533",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00051",
+   "family": "tee",
+   "digest": "09cecc641dbf",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00052",
+   "family": "sphere_pocket",
+   "digest": "b906b740bece",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00053",
+   "family": "torus_groove",
+   "digest": "e7cb9f602e45",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00054",
+   "family": "revolve_shaft",
+   "digest": "9a3056b9a91d",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00055",
+   "family": "oblique_cut",
+   "digest": "11d578d62b69",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00056",
+   "family": "bevel",
+   "digest": "569bcd788424",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00057",
+   "family": "shell",
+   "digest": "43e37268eaee",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00058",
+   "family": "thread_nut",
+   "digest": "7c9fe8161b9d",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    144,
+    4372
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00059",
+   "family": "bent_flange",
+   "digest": "5cb27eac4ae8",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    31,
+    31
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00060",
+   "family": "gear",
+   "digest": "0b9b49bff559",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    262,
+    262
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00061",
+   "family": "bolt_circle",
+   "digest": "8a2788f29eec",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00062",
+   "family": "bracket",
+   "digest": "7817608d8424",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    15,
+    15
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00063",
+   "family": "assembly",
+   "digest": "7051e49207a3",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    81,
+    2508
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00064",
+   "family": "plate_holes",
+   "digest": "e05cbbbe9ed2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00065",
+   "family": "counterbore",
+   "digest": "85a70e22c87b",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00066",
+   "family": "cross_drill",
+   "digest": "13345c0329b8",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00067",
+   "family": "tee",
+   "digest": "db622d3d11af",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00068",
+   "family": "sphere_pocket",
+   "digest": "44cd1e5a244a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00069",
+   "family": "torus_groove",
+   "digest": "5d4b06b85456",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00070",
+   "family": "revolve_shaft",
+   "digest": "36b137a773ce",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00071",
+   "family": "oblique_cut",
+   "digest": "6fcfc89c22e5",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00072",
+   "family": "bevel",
+   "digest": "dff3cf022afe",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    26
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00073",
+   "family": "shell",
+   "digest": "66b94ebe15d5",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00074",
+   "family": "thread_nut",
+   "digest": "965ecf589275",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    2246
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00075",
+   "family": "bent_flange",
+   "digest": "0d8d0399b523",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    27
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00076",
+   "family": "gear",
+   "digest": "a77a978d5b20",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    142,
+    142
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00077",
+   "family": "bolt_circle",
+   "digest": "470735a394c3",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00078",
+   "family": "bracket",
+   "digest": "6afab14e99e2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00079",
+   "family": "assembly",
+   "digest": "b7fa0ab5050c",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    25,
+    3209
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00080",
+   "family": "plate_holes",
+   "digest": "83d11e0fe571",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    12,
+    12
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00081",
+   "family": "counterbore",
+   "digest": "8b7803abc268",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00082",
+   "family": "cross_drill",
+   "digest": "537c250e249e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00083",
+   "family": "tee",
+   "digest": "5ca916e30267",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00084",
+   "family": "sphere_pocket",
+   "digest": "e1b6f2ce3c22",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00085",
+   "family": "torus_groove",
+   "digest": "1e2ccf2b185e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00086",
+   "family": "revolve_shaft",
+   "digest": "5bfd67f96d5c",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00087",
+   "family": "oblique_cut",
+   "digest": "216d369549c5",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00088",
+   "family": "bevel",
+   "digest": "87d221addd80",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    26
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00089",
+   "family": "shell",
+   "digest": "d2a5a64afd88",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00090",
+   "family": "thread_nut",
+   "digest": "9ce46d78f15b",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    153,
+    4436
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00091",
+   "family": "bent_flange",
+   "digest": "dc79b0c26c63",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    31,
+    31
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00092",
+   "family": "gear",
+   "digest": "76ff71b9c2c8",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    190,
+    190
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00093",
+   "family": "bolt_circle",
+   "digest": "6170254f890a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00094",
+   "family": "bracket",
+   "digest": "9c65d1699fd2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00095",
+   "family": "assembly",
+   "digest": "4e7e0951fab5",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    79,
+    2487
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00096",
+   "family": "plate_holes",
+   "digest": "309b8216fcca",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    12,
+    12
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00097",
+   "family": "counterbore",
+   "digest": "a3ea4d40b159",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00098",
+   "family": "cross_drill",
+   "digest": "9899d05d6ffa",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00099",
+   "family": "tee",
+   "digest": "bd867369244b",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00100",
+   "family": "sphere_pocket",
+   "digest": "3fd3e1b95a78",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00101",
+   "family": "torus_groove",
+   "digest": "4374840318d6",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00102",
+   "family": "revolve_shaft",
+   "digest": "e07ee421bbcf",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00103",
+   "family": "oblique_cut",
+   "digest": "d6fbcdf73c01",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00104",
+   "family": "bevel",
+   "digest": "11c893cf43e7",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    26
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00105",
+   "family": "shell",
+   "digest": "46540e60ca40",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00106",
+   "family": "thread_nut",
+   "digest": "ad18fc80bb36",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    165,
+    4744
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00107",
+   "family": "bent_flange",
+   "digest": "309ce8de9262",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    24,
+    25
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00108",
+   "family": "gear",
+   "digest": "9cd863a74d47",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    190,
+    190
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00109",
+   "family": "bolt_circle",
+   "digest": "7e3ce6aaa0c6",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00110",
+   "family": "bracket",
+   "digest": "4c82c2604e74",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00111",
+   "family": "assembly",
+   "digest": "a393e3a90fbf",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    105,
+    2965
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00112",
+   "family": "plate_holes",
+   "digest": "c42172a6d31e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00113",
+   "family": "counterbore",
+   "digest": "caa547ed0efd",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00114",
+   "family": "cross_drill",
+   "digest": "e48a53b49841",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00115",
+   "family": "tee",
+   "digest": "b0efe33bbc97",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00116",
+   "family": "sphere_pocket",
+   "digest": "43c402103377",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00117",
+   "family": "torus_groove",
+   "digest": "9439fc51636d",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00118",
+   "family": "revolve_shaft",
+   "digest": "7633b0471904",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00119",
+   "family": "oblique_cut",
+   "digest": "4814bcda193e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00120",
+   "family": "bevel",
+   "digest": "4865a53f3f8d",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00121",
+   "family": "shell",
+   "digest": "f7a41f075036",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00122",
+   "family": "thread_nut",
+   "digest": "9c998d113039",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    103,
+    3934
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00123",
+   "family": "bent_flange",
+   "digest": "ec6d2cd6d02f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    16,
+    17
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00124",
+   "family": "gear",
+   "digest": "3a2cc68ad2b2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    262,
+    262
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00125",
+   "family": "bolt_circle",
+   "digest": "93b493d48b87",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00126",
+   "family": "bracket",
+   "digest": "5fa2c25b5c81",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00127",
+   "family": "assembly",
+   "digest": "a15dc79be0ff",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    25,
+    2489
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00128",
+   "family": "plate_holes",
+   "digest": "ef18aae92af6",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00129",
+   "family": "counterbore",
+   "digest": "aeeff2942b7c",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00130",
+   "family": "cross_drill",
+   "digest": "c27be1c79edc",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00131",
+   "family": "tee",
+   "digest": "786c08a7aa62",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00132",
+   "family": "sphere_pocket",
+   "digest": "e1e7f9c25d1f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00133",
+   "family": "torus_groove",
+   "digest": "fa3c674daf1f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00134",
+   "family": "revolve_shaft",
+   "digest": "6469fc20f2a1",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00135",
+   "family": "oblique_cut",
+   "digest": "68946cee8a24",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00136",
+   "family": "bevel",
+   "digest": "019b923db39e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00137",
+   "family": "shell",
+   "digest": "b5796b348580",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00138",
+   "family": "thread_nut",
+   "digest": "cdaa8b975341",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    2952
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00139",
+   "family": "bent_flange",
+   "digest": "9b65c53031ef",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    24,
+    24
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00140",
+   "family": "gear",
+   "digest": "e03f89c2e63d",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    250,
+    250
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00141",
+   "family": "bolt_circle",
+   "digest": "ae5a5a3e5c9f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    12,
+    12
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00142",
+   "family": "bracket",
+   "digest": "167cf7616db2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00143",
+   "family": "assembly",
+   "digest": "eb66bd8ed143",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    67,
+    2100
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00144",
+   "family": "plate_holes",
+   "digest": "99a275719242",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00145",
+   "family": "counterbore",
+   "digest": "4c3aede011d2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00146",
+   "family": "cross_drill",
+   "digest": "a7b9c689fbeb",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00147",
+   "family": "tee",
+   "digest": "3ca6d6818c4e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00148",
+   "family": "sphere_pocket",
+   "digest": "39dac3c13af5",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00149",
+   "family": "torus_groove",
+   "digest": "67022c328be4",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00150",
+   "family": "revolve_shaft",
+   "digest": "70c980e53c05",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00151",
+   "family": "oblique_cut",
+   "digest": "912ae4326d31",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00152",
+   "family": "bevel",
+   "digest": "0d51b6cfa1ff",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00153",
+   "family": "shell",
+   "digest": "cf679aa95f60",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00154",
+   "family": "thread_nut",
+   "digest": "50191e05e57f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    87,
+    3331
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00155",
+   "family": "bent_flange",
+   "digest": "2e149b4d661d",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    24,
+    24
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00156",
+   "family": "gear",
+   "digest": "5e74dd8d7c6e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    286,
+    286
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00157",
+   "family": "bolt_circle",
+   "digest": "a96b39e4266e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00158",
+   "family": "bracket",
+   "digest": "0aacb1718b57",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    15,
+    15
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00159",
+   "family": "assembly",
+   "digest": "f81ac1d47101",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    28,
+    2525
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00160",
+   "family": "plate_holes",
+   "digest": "70394dd9e6c3",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00161",
+   "family": "counterbore",
+   "digest": "8d0f8869173b",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00162",
+   "family": "cross_drill",
+   "digest": "8fc43cf9d87e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00163",
+   "family": "tee",
+   "digest": "1cc9282e6ce6",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00164",
+   "family": "sphere_pocket",
+   "digest": "b082947787f2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00165",
+   "family": "torus_groove",
+   "digest": "b52e1cb57ccb",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00166",
+   "family": "revolve_shaft",
+   "digest": "cd9d80091229",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00167",
+   "family": "oblique_cut",
+   "digest": "cedd70ac453e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00168",
+   "family": "bevel",
+   "digest": "6911ddaed9d2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    22,
+    22
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00169",
+   "family": "shell",
+   "digest": "c019e5808ea9",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00170",
+   "family": "thread_nut",
+   "digest": "dadea74d119f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    75,
+    2673
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00171",
+   "family": "bent_flange",
+   "digest": "c2de1a025abb",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    24,
+    24
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00172",
+   "family": "gear",
+   "digest": "789ad3a44a65",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    130,
+    130
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00173",
+   "family": "bolt_circle",
+   "digest": "836b3fbc06e4",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00174",
+   "family": "bracket",
+   "digest": "b45ed57f68d9",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00175",
+   "family": "assembly",
+   "digest": "162dd52453da",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    108,
+    2905
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00176",
+   "family": "plate_holes",
+   "digest": "ac971b8744da",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00177",
+   "family": "counterbore",
+   "digest": "d5cd8b7de3fd",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00178",
+   "family": "cross_drill",
+   "digest": "d36bf82c5835",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00179",
+   "family": "tee",
+   "digest": "62077a109eaa",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00180",
+   "family": "sphere_pocket",
+   "digest": "7a0fd1e2631c",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00181",
+   "family": "torus_groove",
+   "digest": "58be8f933aa5",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00182",
+   "family": "revolve_shaft",
+   "digest": "2d0bbae3d077",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00183",
+   "family": "oblique_cut",
+   "digest": "703dbfc7ac73",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00184",
+   "family": "bevel",
+   "digest": "0701922031af",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00185",
+   "family": "shell",
+   "digest": "58bd37b2be76",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00186",
+   "family": "thread_nut",
+   "digest": "fba98983574d",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    137,
+    3901
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00187",
+   "family": "bent_flange",
+   "digest": "3d171180a0b2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    30,
+    30
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00188",
+   "family": "gear",
+   "digest": "0306f1ea42ac",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    154,
+    154
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00189",
+   "family": "bolt_circle",
+   "digest": "14bd39666a12",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00190",
+   "family": "bracket",
+   "digest": "b9aa87f2799d",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00191",
+   "family": "assembly",
+   "digest": "63dcd1fb9265",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    121,
+    3970
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00192",
+   "family": "plate_holes",
+   "digest": "02aa2bdadc98",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00193",
+   "family": "counterbore",
+   "digest": "aba2cbe92be7",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00194",
+   "family": "cross_drill",
+   "digest": "8d8746439b81",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00195",
+   "family": "tee",
+   "digest": "c667e048324a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00196",
+   "family": "sphere_pocket",
+   "digest": "20d5f6485c43",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00197",
+   "family": "torus_groove",
+   "digest": "ec765c5dee94",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00198",
+   "family": "revolve_shaft",
+   "digest": "39ab9ea2e970",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00199",
+   "family": "oblique_cut",
+   "digest": "48ef682d8927",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00200",
+   "family": "bevel",
+   "digest": "3b0b5f6ce1cc",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    26
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00201",
+   "family": "shell",
+   "digest": "9f8701d184c2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00202",
+   "family": "thread_nut",
+   "digest": "f17669e750de",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    137,
+    3993
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00203",
+   "family": "bent_flange",
+   "digest": "933ea4676416",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    27,
+    28
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00204",
+   "family": "gear",
+   "digest": "102f78a90b07",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    310,
+    310
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00205",
+   "family": "bolt_circle",
+   "digest": "776b9b5184cc",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00206",
+   "family": "bracket",
+   "digest": "fb11c1fad0ef",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00207",
+   "family": "assembly",
+   "digest": "92c7344ded5c",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    27,
+    3062
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00208",
+   "family": "plate_holes",
+   "digest": "d78d4898e562",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00209",
+   "family": "counterbore",
+   "digest": "b9c3623f8596",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00210",
+   "family": "cross_drill",
+   "digest": "a0026f24e61f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00211",
+   "family": "tee",
+   "digest": "d2ce781790ac",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00212",
+   "family": "sphere_pocket",
+   "digest": "6a1d2e67a228",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00213",
+   "family": "torus_groove",
+   "digest": "9782161cdf59",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00214",
+   "family": "revolve_shaft",
+   "digest": "cf25634417dd",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00215",
+   "family": "oblique_cut",
+   "digest": "8db5dc80bc41",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00216",
+   "family": "bevel",
+   "digest": "120127e48a7a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00217",
+   "family": "shell",
+   "digest": "2c4ff98aa1de",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00218",
+   "family": "thread_nut",
+   "digest": "8903566c5687",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    2123
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00219",
+   "family": "bent_flange",
+   "digest": "715964c62da1",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    27,
+    27
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00220",
+   "family": "gear",
+   "digest": "d04f636e095d",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    274,
+    274
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00221",
+   "family": "bolt_circle",
+   "digest": "bb5cf6f05455",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00222",
+   "family": "bracket",
+   "digest": "a2e206845894",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00223",
+   "family": "assembly",
+   "digest": "395574eb2292",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    113,
+    3718
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00224",
+   "family": "plate_holes",
+   "digest": "0a4ea1c91154",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    12,
+    12
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00225",
+   "family": "counterbore",
+   "digest": "80f0c9861800",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00226",
+   "family": "cross_drill",
+   "digest": "99116124f322",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00227",
+   "family": "tee",
+   "digest": "725116eaee29",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00228",
+   "family": "sphere_pocket",
+   "digest": "7c8a20b8463e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00229",
+   "family": "torus_groove",
+   "digest": "58e4065b42d6",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00230",
+   "family": "revolve_shaft",
+   "digest": "1a829ea8860e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00231",
+   "family": "oblique_cut",
+   "digest": "98a357539bea",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00232",
+   "family": "bevel",
+   "digest": "d84283f6d19b",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    26
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00233",
+   "family": "shell",
+   "digest": "f606d3fab9dc",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00234",
+   "family": "thread_nut",
+   "digest": "e83c2c5115b8",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    20,
+    2196
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00235",
+   "family": "bent_flange",
+   "digest": "f2dd99eac743",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    29,
+    30
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00236",
+   "family": "gear",
+   "digest": "09bc767f70f6",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    250,
+    250
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00237",
+   "family": "bolt_circle",
+   "digest": "30b90c0a337a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    12,
+    12
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00238",
+   "family": "bracket",
+   "digest": "47896bee8982",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    12,
+    12
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00239",
+   "family": "assembly",
+   "digest": "c029a9457dd3",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    30,
+    3083
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00240",
+   "family": "plate_holes",
+   "digest": "a9f99e985152",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00241",
+   "family": "counterbore",
+   "digest": "ead0c28e49d4",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00242",
+   "family": "cross_drill",
+   "digest": "c3b0e526038b",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00243",
+   "family": "tee",
+   "digest": "2536e165d9ec",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00244",
+   "family": "sphere_pocket",
+   "digest": "a703e79b1bfd",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00245",
+   "family": "torus_groove",
+   "digest": "04e9a3ae7558",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00246",
+   "family": "revolve_shaft",
+   "digest": "ead2a251f705",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00247",
+   "family": "oblique_cut",
+   "digest": "4ec0349e3d50",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00248",
+   "family": "bevel",
+   "digest": "ca1714917d77",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    22,
+    22
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00249",
+   "family": "shell",
+   "digest": "11dde0badab2",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00250",
+   "family": "thread_nut",
+   "digest": "073d8824051f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    12,
+    3693
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00251",
+   "family": "bent_flange",
+   "digest": "ea1ff1cb27ef",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    24,
+    25
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00252",
+   "family": "gear",
+   "digest": "aae3920a466a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    262,
+    262
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00253",
+   "family": "bolt_circle",
+   "digest": "3dc1ad51749f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00254",
+   "family": "bracket",
+   "digest": "eb6346b4ba87",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    15,
+    15
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00255",
+   "family": "assembly",
+   "digest": "96d83de221c9",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    118,
+    3786
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00256",
+   "family": "plate_holes",
+   "digest": "36bb37d18be4",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00257",
+   "family": "counterbore",
+   "digest": "e6d61abe6112",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00258",
+   "family": "cross_drill",
+   "digest": "c00080bab818",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00259",
+   "family": "tee",
+   "digest": "61b851b9e0f6",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00260",
+   "family": "sphere_pocket",
+   "digest": "430d5939449f",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00261",
+   "family": "torus_groove",
+   "digest": "c5eda8a6e24b",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00262",
+   "family": "revolve_shaft",
+   "digest": "ae479296c2eb",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00263",
+   "family": "oblique_cut",
+   "digest": "a8ed7e1e8bbe",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00264",
+   "family": "bevel",
+   "digest": "2e9c24bf2e6b",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00265",
+   "family": "shell",
+   "digest": "e8c09fb13807",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00266",
+   "family": "thread_nut",
+   "digest": "1d688b744f35",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    1985
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00267",
+   "family": "bent_flange",
+   "digest": "1e1e0098426e",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    20,
+    20
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00268",
+   "family": "gear",
+   "digest": "61df5a7d251a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    238,
+    238
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00269",
+   "family": "bolt_circle",
+   "digest": "9c4cecbc6a3a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    9,
+    9
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00270",
+   "family": "bracket",
+   "digest": "24d4530f7bae",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    15,
+    15
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00271",
+   "family": "assembly",
+   "digest": "988c1ad9d602",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    26,
+    2145
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00272",
+   "family": "plate_holes",
+   "digest": "d1fdaad7a791",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00273",
+   "family": "counterbore",
+   "digest": "7ba5ecc40880",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00274",
+   "family": "cross_drill",
+   "digest": "6cdf02a38188",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00275",
+   "family": "tee",
+   "digest": "866e248a4b1c",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00276",
+   "family": "sphere_pocket",
+   "digest": "2abec0e601fe",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00277",
+   "family": "torus_groove",
+   "digest": "f559255d0b34",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00278",
+   "family": "revolve_shaft",
+   "digest": "31dde73fb4e0",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00279",
+   "family": "oblique_cut",
+   "digest": "27a5caf75f3c",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00280",
+   "family": "bevel",
+   "digest": "0c44c67b3e08",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    26
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00281",
+   "family": "shell",
+   "digest": "28f7e12639cf",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00282",
+   "family": "thread_nut",
+   "digest": "b0cde46ec273",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    152,
+    4294
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00283",
+   "family": "bent_flange",
+   "digest": "e828b754cf94",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    19,
+    20
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00284",
+   "family": "gear",
+   "digest": "8a2a9a3d3dc5",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    190,
+    190
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00285",
+   "family": "bolt_circle",
+   "digest": "bdb0129a3748",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00286",
+   "family": "bracket",
+   "digest": "c4d4e462b12a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    11,
+    11
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00287",
+   "family": "assembly",
+   "digest": "842576d42dc3",
+   "status": "analytic",
+   "solids": [
+    3,
+    3
+   ],
+   "faces": [
+    139,
+    3837
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00288",
+   "family": "plate_holes",
+   "digest": "df3480191e2b",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    10
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00289",
+   "family": "counterbore",
+   "digest": "fd2e2c6db8d7",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    8,
+    8
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00290",
+   "family": "cross_drill",
+   "digest": "dccf5e84a74a",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    4,
+    4
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00291",
+   "family": "tee",
+   "digest": "368534b072a0",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00292",
+   "family": "sphere_pocket",
+   "digest": "5f5b85bbedc7",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    7,
+    7
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00293",
+   "family": "torus_groove",
+   "digest": "5c366ae15179",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00294",
+   "family": "revolve_shaft",
+   "digest": "8cf9a635e8ff",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00295",
+   "family": "oblique_cut",
+   "digest": "83a85a13fc33",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    3,
+    3
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00296",
+   "family": "bevel",
+   "digest": "d1068b036895",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    26,
+    26
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00297",
+   "family": "shell",
+   "digest": "3c99f3fb4c25",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    5,
+    5
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00298",
+   "family": "thread_nut",
+   "digest": "9458995ab7a3",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    10,
+    1903
+   ],
+   "fallback": null
+  },
+  {
+   "id": "p00299",
+   "family": "bent_flange",
+   "digest": "fe10b91b7103",
+   "status": "analytic",
+   "solids": [
+    1,
+    1
+   ],
+   "faces": [
+    25,
+    29
+   ],
+   "fallback": null
+  }
+ ]
+}

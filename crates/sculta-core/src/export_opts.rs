@@ -22,6 +22,9 @@ pub struct ExportSettings {
     /// Auto-smooth angle in degrees for parts still on the built-in default; `Some(0.0)` makes
     /// them flat. `None` keeps the built-in default.
     pub smooth_deg: Option<f64>,
+    /// STEP export mode (`auto` checked analytic B-Rep with faceted fallback, `faceted`, or
+    /// `strict`), set from the CLI (`--step faceted`), MCP (`step: "faceted"`), or WASM.
+    pub step: crate::step_report::StepMode,
 }
 
 /// Options for the glTF 2.0 writers.
@@ -213,6 +216,7 @@ pub fn write_glb_bytes_opts_named(mesh: &PolyMesh, opts: &GlbOptions, name: &str
 pub fn export_mesh_bytes_opts(mesh: &PolyMesh, ext: &str, opts: &GlbOptions) -> Result<Vec<u8>, String> {
     match ext.trim_start_matches('.').to_lowercase().as_str() {
         "glb" => write_glb_bytes_opts(mesh, opts),
+        "step" | "stp" => crate::export::write_step_bytes_opts(mesh, opts.unit, opts.settings.step).map(|(b, _)| b),
         _ => export_mesh_bytes_with_unit(mesh, ext, opts.unit),
     }
 }
@@ -232,6 +236,10 @@ pub fn export_mesh_with_options_named(mesh: &PolyMesh, path: &Path, opts: &GlbOp
         }
         #[cfg(not(target_arch = "wasm32"))]
         "blend" => crate::export::write_blend_from_glb_bytes(&write_glb_bytes_opts(mesh, opts)?, path),
+        "step" | "stp" => {
+            let bytes = export_mesh_bytes_opts(mesh, &ext, opts)?;
+            std::fs::write(path, bytes).map_err(|e| format!("create {}: {e}", path.display()))
+        }
         _ => export_mesh_with_unit(mesh, path, opts.unit),
     }
 }

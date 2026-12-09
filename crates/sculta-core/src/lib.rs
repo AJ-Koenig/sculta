@@ -12,6 +12,7 @@
 
 pub mod analytic;
 pub mod boolean;
+pub mod brep_check;
 pub mod curves;
 pub mod deform;
 pub mod export;
@@ -31,6 +32,7 @@ pub mod scene;
 pub mod selector;
 pub mod spatial;
 pub mod step_brep;
+pub mod step_report;
 pub mod units;
 pub mod uv;
 pub mod uv_policy;
@@ -42,5 +44,6 @@ pub use invariants::{LintFinding, LintOptions, LintProfile, LintReport, LintSeve
 pub use mesh::{Face, LineageId, Material, Pivot, PolyMesh};
 pub use scene::{Observation, Scene, SceneError};
 pub use selector::{EdgeSelector, FaceSelector};
+pub use step_report::{StepMode, StepReport, StepStamp};
 pub use spatial::{ClearanceReport, ContactKind, PartContact, SectionReport};
 pub use units::Unit;

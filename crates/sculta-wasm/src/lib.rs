@@ -485,6 +485,54 @@ pub unsafe extern "C" fn sculta_session_tx(
     })
 }
 
+/// Set the session's STEP export mode (`auto`, `faceted` or `strict`) for later `.step` exports.
+/// Returns the previous mode's label, so a caller can restore it after a one-off export.
+///
+/// # Safety
+///
+/// When non-zero, `mode_ptr`/`mode_len` must be valid for reads of `mode_len` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn sculta_session_set_step_mode(id: u32, mode_ptr: *const u8, mode_len: usize) -> u32 {
+    // SAFETY: Caller upholds the `# Safety` contract for `mode_ptr`/`mode_len`.
+    let mode = match unsafe { read_utf8(mode_ptr, mode_len) } {
+        Ok(s) => s,
+        Err(e) => return STATE.with(|st| st.borrow_mut().set_err(e)),
+    };
+    STATE.with(|st| {
+        let mut s = st.borrow_mut();
+        let Some(scene) = s.sessions.get_mut(&id) else {
+            return s.set_err(format!("invalid session id {id}"));
+        };
+        match sculta_core::StepMode::parse(&mode) {
+            Ok(m) => {
+                let prev = std::mem::replace(&mut scene.export_settings.step, m);
+                s.set_ok_str(prev.label().to_string())
+            }
+            Err(e) => s.set_err(e),
+        }
+    })
+}
+
+/// Read the `sculta-check` stamp from the head of STEP bytes and return the one-line downgrade
+/// notice (`step: N of M solids written as faceted fallback (...)`), or an empty string when every
+/// solid was written analytically or the file carries no stamp. Only the first 8 KB are read.
+///
+/// # Safety
+///
+/// When non-zero, `ptr`/`len` must be valid for reads of `len` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn sculta_step_notice(ptr: *const u8, len: usize) -> u32 {
+    // SAFETY: Caller upholds the `# Safety` contract for `ptr`/`len`.
+    let bytes = match unsafe { read_bytes(ptr, len.min(8192)) } {
+        Ok(b) => b,
+        Err(e) => return STATE.with(|st| st.borrow_mut().set_err(e)),
+    };
+    let line = sculta_core::StepStamp::parse(&bytes)
+        .and_then(|st| st.summary_line())
+        .unwrap_or_default();
+    STATE.with(|st| st.borrow_mut().set_ok_str(line))
+}
+
 /// Export mesh bytes for format (`glb`, `obj`, `stl`, `3mf`, `step`, `stp`, `svg`, `png`).
 /// `part_len == 0` exports the default merged/latest part.
 ///

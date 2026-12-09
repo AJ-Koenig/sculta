@@ -3,6 +3,7 @@
 
 use crate::math::Vec3;
 use crate::mesh::{Material, PolyMesh};
+use crate::step_report::{SolidReport, StepMode, StepReport};
 use crate::units::Unit;
 use std::collections::BTreeSet;
 use std::fs::File;
@@ -1519,43 +1520,92 @@ fn extract_shell_submesh(mesh: &PolyMesh, face_indices: &[usize]) -> PolyMesh {
     sub
 }
 
+/// Write one part as STEP solids: checked analytic B-Rep when lifting succeeds and passes
+/// [`crate::brep_check`], otherwise faceted planar-face solids. Returns the solids' entity info
+/// and what happened, or an error in [`StepMode::Strict`] when an analytic export was rejected.
 fn append_step_solids(
     mesh: &PolyMesh,
     solid_name: &str,
     s: &mut String,
     next_id: &mut usize,
-) -> Result<Vec<crate::step_brep::StepSolidInfo>, String> {
+    mode: StepMode,
+) -> Result<(Vec<crate::step_brep::StepSolidInfo>, Option<SolidReport>), String> {
+    use crate::step_brep::{append_analytic_step_solid, Fallback};
+
     if mesh.verts.is_empty() || mesh.faces.is_empty() {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), None));
     }
     let shells: Vec<_> = crate::boolean::connected_face_groups(mesh)
         .into_iter()
         .map(|faces| StepShell::new(mesh, faces))
         .collect();
-    if shells.len() == 1 && shells[0].volume > 0.0 {
-        if let Some(info) = crate::step_brep::append_analytic_step_solid(mesh, solid_name, s, next_id) {
-            return Ok(vec![info]);
+    let has_surfaces = mesh.faces.iter().any(|f| f.surface.is_some()) && !mesh.surfaces.is_empty();
+    let report = |fallback: Option<Fallback>, faces: usize, analytic_faces: usize, vm: f64, vb: f64, bound: f64| {
+        SolidReport {
+            part: solid_name.to_owned(),
+            fallback,
+            faces,
+            analytic_faces,
+            vol_mesh: vm,
+            vol_brep: vb,
+            vol_bound: bound,
+            demoted_faces: 0,
         }
-    } else if shells.len() > 1 && shells.iter().all(|sh| sh.volume > 0.0) {
+    };
+
+    let fallback = if mode == StepMode::Faceted {
+        Fallback::Requested
+    } else if !has_surfaces {
+        Fallback::NoAnalyticSurfaces
+    } else if shells.iter().all(|sh| sh.volume > 0.0) {
         let saved_len = s.len();
         let saved_id = *next_id;
         let mut lifted = Vec::with_capacity(shells.len());
-        let mut all_ok = true;
+        let mut failure = None;
         for sh in &shells {
-            let sub = extract_shell_submesh(mesh, &sh.faces);
-            if let Some(info) = crate::step_brep::append_analytic_step_solid(&sub, solid_name, s, next_id) {
-                lifted.push(info);
+            // Per-face demotion is a partial fallback: strict mode rejects instead.
+            let demote = mode == StepMode::Auto;
+            let res = if shells.len() == 1 {
+                append_analytic_step_solid(mesh, solid_name, s, next_id, demote)
             } else {
-                all_ok = false;
-                break;
+                append_analytic_step_solid(&extract_shell_submesh(mesh, &sh.faces), solid_name, s, next_id, demote)
+            };
+            match res {
+                Ok(l) => lifted.push(l),
+                Err(fb) => {
+                    failure = Some(fb);
+                    break;
+                }
             }
         }
-        if all_ok && !lifted.is_empty() {
-            return Ok(lifted);
+        match failure {
+            None if !lifted.is_empty() => {
+                let mut r = report(None, 0, 0, 0.0, 0.0, 0.0);
+                for l in &lifted {
+                    r.faces += l.stats.faces;
+                    r.analytic_faces += l.stats.analytic_faces;
+                    r.vol_mesh += l.stats.vol_mesh;
+                    r.vol_brep += l.stats.vol_brep;
+                    r.vol_bound += l.stats.vol_bound;
+                    r.demoted_faces += l.demoted_faces;
+                }
+                return Ok((lifted.into_iter().map(|l| l.info).collect(), Some(r)));
+            }
+            other => {
+                s.truncate(saved_len);
+                *next_id = saved_id;
+                other.unwrap_or(Fallback::Lift("no solids"))
+            }
         }
-        s.truncate(saved_len);
-        *next_id = saved_id;
+    } else {
+        Fallback::Lift("solid has inner void shells")
+    };
+    if mode == StepMode::Strict && fallback.is_downgrade() {
+        return Err(format!(
+            "STEP strict mode: part '{solid_name}' could not be exported as analytic B-Rep ({fallback})"
+        ));
     }
+
     let mut alloc = || {
         let id = *next_id;
         *next_id += 1;
@@ -1751,7 +1801,9 @@ fn append_step_solids(
             face_mats: fm,
         });
     }
-    Ok(solids)
+    let faces = solids.iter().map(|info| info.face_mats.len()).sum();
+    let vol: f64 = shells.iter().map(|sh| sh.volume).sum();
+    Ok((solids, Some(report(Some(fallback), faces, 0, vol, vol, 0.0))))
 }
 
 /// Emit ISO 10303-21 AP214 `COLOUR_RGB` / `STYLED_ITEM` /
@@ -1850,6 +1902,16 @@ fn emit_step_presentation_styles(
 /// true AP214 assembly hierarchy (`PRODUCT` + `NEXT_ASSEMBLY_USAGE_OCCURRENCE` per part). Any
 /// part/face `mat(...)` colors are preserved via `COLOUR_RGB` / `STYLED_ITEM`.
 pub fn write_scene_step_bytes_with_unit(parts: &[(&str, &PolyMesh)], unit: Unit) -> Result<Vec<u8>, String> {
+    write_scene_step_bytes_opts(parts, unit, StepMode::Auto).map(|(bytes, _)| bytes)
+}
+
+/// [`write_scene_step_bytes_with_unit`] with an explicit [`StepMode`], also returning what
+/// happened to every part. The same summary is stamped into the file's `FILE_DESCRIPTION`.
+pub fn write_scene_step_bytes_opts(
+    parts: &[(&str, &PolyMesh)],
+    unit: Unit,
+    mode: StepMode,
+) -> Result<(Vec<u8>, StepReport), String> {
     let non_empty: Vec<(&str, &PolyMesh)> = parts
         .iter()
         .copied()
@@ -1866,7 +1928,7 @@ pub fn write_scene_step_bytes_with_unit(parts: &[(&str, &PolyMesh)], unit: Unit)
     s.push_str(&format!(
         "ISO-10303-21;\n\
          HEADER;\n\
-         FILE_DESCRIPTION(('Sculta Pure-Rust Manifold Solid B-Rep'),'2;1');\n\
+         FILE_DESCRIPTION(('Sculta Pure-Rust Manifold Solid B-Rep','{STAMP_SLOT}'),'2;1');\n\
          FILE_NAME('{rep_name}.step','2026-12-03T00:00:00',('sculta'),('sculta-core 0.4'),'sculta-core','sculta','');\n\
          FILE_SCHEMA(('AUTOMOTIVE_DESIGN {{ 1 0 10303 214 1 1 1 1 }}'));\n\
          ENDSEC;\n\
@@ -1892,8 +1954,13 @@ pub fn write_scene_step_bytes_with_unit(parts: &[(&str, &PolyMesh)], unit: Unit)
     let mut next_id = 20usize;
     let mut emitted: Vec<(&str, Vec<crate::step_brep::StepSolidInfo>, &PolyMesh)> =
         Vec::with_capacity(non_empty.len());
+    let mut report = StepReport {
+        mode,
+        solids: Vec::with_capacity(non_empty.len()),
+    };
     for &(name, mesh) in &non_empty {
-        let infos = append_step_solids(mesh, name, &mut s, &mut next_id)?;
+        let (infos, solid_report) = append_step_solids(mesh, name, &mut s, &mut next_id, mode)?;
+        report.solids.extend(solid_report);
         if !infos.is_empty() {
             emitted.push((name, infos, mesh));
         }
@@ -2007,18 +2074,27 @@ pub fn write_scene_step_bytes_with_unit(parts: &[(&str, &PolyMesh)], unit: Unit)
     emit_step_presentation_styles(&style_inputs, &mut s, &mut next_id);
 
     s.push_str("ENDSEC;\nEND-ISO-10303-21;\n");
-    Ok(s.into_bytes())
+    let s = s.replacen(STAMP_SLOT, &report.stamp().to_header(), 1);
+    Ok((s.into_bytes(), report))
 }
+
+/// Placeholder in the STEP header replaced by the check stamp once every solid is written.
+const STAMP_SLOT: &str = "@@SCULTA_CHECK@@";
 
 /// Export a PolyMesh to analytic B-Rep STEP (AP214), falling back to planar-face STEP on
 /// untagged or non-manifold meshes. Coordinates are written in model units and the
 /// geometric context declares `unit` as its length unit. The 1e-6 m distance accuracy is
 /// converted into model units so it stays physically constant.
 pub fn write_step_bytes_with_unit(mesh: &PolyMesh, unit: Unit) -> Result<Vec<u8>, String> {
+    write_step_bytes_opts(mesh, unit, StepMode::Auto).map(|(bytes, _)| bytes)
+}
+
+/// [`write_step_bytes_with_unit`] with an explicit [`StepMode`], also returning the report.
+pub fn write_step_bytes_opts(mesh: &PolyMesh, unit: Unit, mode: StepMode) -> Result<(Vec<u8>, StepReport), String> {
     if mesh.faces.is_empty() || mesh.verts.is_empty() {
         return Err("cannot export empty mesh to STEP".into());
     }
-    write_scene_step_bytes_with_unit(&[("sculta_solid", mesh)], unit)
+    write_scene_step_bytes_opts(&[("sculta_solid", mesh)], unit, mode)
 }
 
 /// Export a PolyMesh to ISO 10303-21 STEP (AP214) analytic B-Rep manifold solid (`.step` / `.stp`).

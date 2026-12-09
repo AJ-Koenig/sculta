@@ -81,6 +81,10 @@ pub enum PrintError {
 pub type Result<T> = std::result::Result<T, PrintError>;
 
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "one loaded input per call; boxing the scene would only add an allocation"
+)]
 pub enum LoadedGeometry {
     Mesh(PolyMesh),
     Scene(Scene),

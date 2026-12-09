@@ -84,6 +84,7 @@ function buildToolsSchema(specPipe) {
           scene: { type: "boolean", description: "All parts." },
           size: { type: "integer", description: "PNG px." },
           view: { type: "string", description: "quad|front|back|right|left|top|iso" },
+          step: { type: "string", description: "auto|faceted|strict" },
         },
       },
     },
@@ -300,7 +301,15 @@ async function exportSinglePath(session, p, { part, isScene, size, view }) {
     }
     const bytes = session.exportSceneBytes(ext);
     await writeFile(p, bytes);
-    return [`OK exported multi-node scene '${p}' (${bytes.length} bytes, parts=${partsCount})`, null];
+    return [
+      withStepNotice(
+        `OK exported multi-node scene '${p}' (${bytes.length} bytes, parts=${partsCount})`,
+        session,
+        ext,
+        bytes
+      ),
+      null,
+    ];
   }
 
   const t0 = performance.now();
@@ -313,10 +322,11 @@ async function exportSinglePath(session, p, { part, isScene, size, view }) {
     const ms = performance.now() - t0;
     return [`OK rendered ${w}x${h} ${view} preview '${p}' [${ms.toFixed(2)}ms]`, bytes];
   }
+  let writtenBytes = null;
   if (ext === "blend") {
     await writeBlendFromGlbBytes(session.exportBytes("glb", { part }), p);
   } else {
-    const writtenBytes = session.exportBytes(ext, { part, size });
+    writtenBytes = session.exportBytes(ext, { part, size });
     await writeFile(p, writtenBytes);
   }
   const ms = performance.now() - t0;
@@ -327,9 +337,21 @@ async function exportSinglePath(session, p, { part, isScene, size, view }) {
   const volume = Number(inv.volume);
   const volumeText = volume > 0 && volume < 0.001 ? volume.toExponential(2) : volume.toFixed(3);
   return [
-    `OK exported '${p}' V=${inv.verts} F=${inv.faces} WT=${inv.watertight ? "ok" : "BAD"} NM=${inv.non_manifold_edges} vol=${volumeText}`,
+    withStepNotice(
+      `OK exported '${p}' V=${inv.verts} F=${inv.faces} WT=${inv.watertight ? "ok" : "BAD"} NM=${inv.non_manifold_edges} vol=${volumeText}`,
+      session,
+      ext,
+      writtenBytes
+    ),
     null,
   ];
+}
+
+/** Append the STEP downgrade notice (read from the file's `sculta-check` stamp) when any solid fell back. */
+function withStepNotice(msg, session, ext, bytes) {
+  if ((ext !== "step" && ext !== "stp") || !bytes) return msg;
+  const notice = session.stepNotice(bytes);
+  return notice ? `${msg}\nNOTE: ${notice}` : msg;
 }
 
 function multiPartSingleExportNote(session, part, isScene) {
@@ -438,12 +460,19 @@ async function handleToolCall(engine, session, name, args) {
       const size = Number.isInteger(args.size) && args.size >= 0 ? args.size : 512;
       const view =
         typeof args.view === "string" && args.view.trim().length > 0 ? args.view.trim() : "quad";
+      const step = typeof args.step === "string" ? args.step.trim() : "";
       const lines = [];
       const pngs = [];
-      for (const p of paths) {
-        const [msg, pngBytes] = await exportSinglePath(session, p, { part, isScene, size, view });
-        lines.push(msg);
-        if (pngBytes) pngs.push(pngBytes);
+      // `step` applies to this call only; the session's setting is restored afterwards.
+      const prevStep = step ? session.setStepMode(step) : null;
+      try {
+        for (const p of paths) {
+          const [msg, pngBytes] = await exportSinglePath(session, p, { part, isScene, size, view });
+          lines.push(msg);
+          if (pngBytes) pngs.push(pngBytes);
+        }
+      } finally {
+        if (prevStep !== null) session.setStepMode(prevStep);
       }
       const note = multiPartSingleExportNote(session, part, isScene);
       if (note) lines.push(note);

@@ -65,3 +65,7 @@ jobs:
         run: cargo build --locked --release -p sculta-cli
       - name: Verify analytic B-Rep STEP exports with OpenCASCADE
         run: uv run --python 3.12 --with cadquery-ocp python bench/verify_occt_step.py --suite
+      - name: Seeded STEP corpus (300 programs + sculta#358 fixtures) against the baseline
+        run: >-
+          uv run --python 3.12 --with cadquery-ocp python bench/step_corpus.py
+          --count 300 --occt --baseline bench/step_corpus_baseline.json

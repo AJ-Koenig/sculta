@@ -92,6 +92,8 @@ class SuiteCase:
     expected_bbox_size: tuple[float, float, float] | None = None
     forbid_bspline: bool = False
     scene: bool = False
+    # Accept a stamped faceted fallback (the engine's own check rejected the analytic lift).
+    allow_fallback: bool = False
 
 
 SUITE_CASES: list[SuiteCase] = [
@@ -250,6 +252,30 @@ dome = cyl(10, 20, segs=32) | add(sphere(12, segs=32), at=(0, 0, 10))
         forbid_bspline=True,
     ),
     SuiteCase(
+        name="issue358_cut_thread_nut",
+        # sculta#358: two-point thread-facet seams were lifted to ill-conditioned ellipse arcs
+        # that turned 9 small faces inside out (OCCT invalid, volume 0.9% low).
+        script="""units("mm")
+_cutter = thread(3.43325, 4.2, 1.25, 7.2) | move(0, 0, -1.25) | add(cyl(3.44325, 9, segs=64, z0=-1.25))
+part = cyl(7.5, 6.5, segs=6, z0=0) | cut(_cutter)
+""",
+        expected_surfaces={"Cylinder": 1, "Plane": 8},
+    ),
+    SuiteCase(
+        name="issue358_bent_flange_45",
+        # sculta#358: a 0.0005 mm sliver face collapsed to zero area when its corners snapped
+        # together. The engine's check rejects that one face, which is demoted to a planar facet;
+        # the rest of the solid stays analytic (no whole-solid fallback).
+        script="""units("mm")
+_base = box(80, 33.561, 1.5, z0=0) | move(40, 18.023, 0)
+_front = extrude2d([(-0.02, 0), (0, 0), (0.392, 0.026), (0.776, 0.102), (1.148, 0.228), (1.5, 0.402), (1.826, 0.62), (2.121, 0.879), (11.849, 10.607), (10.789, 11.667), (1.061, 1.939), (0.913, 1.81), (0.75, 1.701), (0.574, 1.614), (0.388, 1.551), (0.196, 1.513), (0, 1.5), (-0.02, 1.5)], -80, 0) | rot(90, 0, 0) | rot(0, 0, 270) | move(0, 1.243, 0)
+part = _base | add(_front)
+""",
+        expected_surfaces={"Plane": 20},
+        expected_volume=5888.567,
+        volume_rel_tol=1e-5,
+    ),
+    SuiteCase(
         name="imperial_flange",
         script="""units("in")
 flange = box(2.0, 1.0, 0.25) | cut(cyl(0.25, 1.0, segs=32))
@@ -278,6 +304,52 @@ def dump_brep_statuses(analyzer, shape, label):
     if res is None:
         return []
     return [f"{label}:{st}" for st in res.Status() if "NoError" not in str(st)]
+
+
+# Millimetres per model unit for the STEP length units Sculta writes (OCCT reads into mm).
+_UNIT_MM = [
+    ("CONVERSION_BASED_UNIT('INCH'", 25.4),
+    ("CONVERSION_BASED_UNIT('FOOT'", 304.8),
+    ("SI_UNIT(.MILLI.,.METRE.)", 1.0),
+    ("SI_UNIT(.CENTI.,.METRE.)", 10.0),
+    ("SI_UNIT(.MICRO.,.METRE.)", 1e-3),
+    ("SI_UNIT($,.METRE.)", 1000.0),
+]
+
+
+def step_unit_mm(step_text: str) -> float:
+    for line in step_text.splitlines():
+        if line.startswith("#9="):
+            for marker, mm in _UNIT_MM:
+                if marker in line:
+                    return mm
+    return 1.0
+
+
+def parse_check_stamp(step_text: str) -> dict | None:
+    """Parse the `sculta-check v1 ...` stamp from FILE_DESCRIPTION, if present."""
+    head = step_text[:8192]
+    i = head.find("sculta-check v1")
+    if i < 0:
+        return None
+    line = head[i + len("sculta-check v1"):head.index("'", i)]
+    fields, _, fallback = line.partition(" fallback=")
+    out: dict = {"fallback": None if fallback in ("", "none") else fallback}
+    for kv in fields.split():
+        k, _, v = kv.partition("=")
+        if "/" in v:
+            a, b = v.split("/")
+            out[k] = (int(a), int(b))
+        else:
+            try:
+                out[k] = float(v)
+            except ValueError:
+                out[k] = v
+    return out
+
+
+# OCCT volume vs the engine's stamped analytic volume estimate.
+STAMP_VOLUME_REL_TOL = 1e-4
 
 
 def load_step(path: Path):
@@ -375,6 +447,25 @@ def inspect_step(path: Path, case: SuiteCase | None = None) -> bool:
     step_text = path.read_text(encoding="utf-8", errors="ignore")
     step_bsplines = step_text.count("B_SPLINE_CURVE")
 
+    stamp = parse_check_stamp(step_text)
+    stamp_line = ""
+    if stamp is not None:
+        unit_mm = step_unit_mm(step_text)
+        stamp_vol = stamp.get("vol_brep", 0.0) * unit_mm**3
+        stamp_rel = abs(vol - stamp_vol) / max(abs(stamp_vol), 1e-12)
+        a_s, n_s = stamp.get("solids", (0, 0))
+        a_f, n_f = stamp.get("faces", (0, 0))
+        stamp_line = (
+            f"  check: solids={a_s}/{n_s} analytic_faces={a_f}/{n_f} "
+            f"stamp_vol_rel_err={stamp_rel:.2e} fallback={stamp['fallback']}"
+        )
+        if stamp_rel > STAMP_VOLUME_REL_TOL:
+            errors.append(
+                f"OCCT volume {vol:.6f} vs stamped analytic volume {stamp_vol:.6f} (rel={stamp_rel:.2e} > {STAMP_VOLUME_REL_TOL:.0e})"
+            )
+        if case is not None and not case.allow_fallback and stamp.get("downgrades", 0) > 0:
+            errors.append(f"unexpected faceted fallback: {stamp['fallback']}")
+
     if case is not None:
         for surf_name, min_count in case.expected_surfaces.items():
             got = surf_counts.get(surf_name, 0)
@@ -406,6 +497,8 @@ def inspect_step(path: Path, case: SuiteCase | None = None) -> bool:
     )
     print(f"  surfaces={surf_counts}  cyl_radii={sorted(cyl_radii)}  cones={cone_info}")
     print(f"  step_curves={curve_counts}  step_bsplines={step_bsplines}")
+    if stamp_line:
+        print(stamp_line)
     if errors:
         print(f"  ERRORS (first 12): {errors[:12]}")
     return passed
@@ -657,7 +750,7 @@ def run_suite(sculta_bin: Path, out_dir: Path | None) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify Sculta STEP exports with OpenCASCADE (cadquery-ocp).")
     parser.add_argument("files", nargs="*", type=Path, help="STEP files to validate")
-    parser.add_argument("--suite", action="store_true", help="Generate and verify the 18-part analytic CAD suite + XCAF assembly + live OCCT edits")
+    parser.add_argument("--suite", action="store_true", help="Generate and verify the analytic CAD suite + XCAF assembly + live OCCT edits")
     parser.add_argument("--sculta", type=str, default=None, help="Path to sculta CLI binary (default: ./target/release/sculta)")
     parser.add_argument("--out-dir", type=Path, default=None, help="Optional directory to keep generated suite STEP files")
     args = parser.parse_args()

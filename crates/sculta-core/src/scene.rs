@@ -747,7 +747,8 @@ impl Scene {
                     .iter()
                     .map(|(n, m)| (n.as_str(), m.as_ref()))
                     .collect();
-                crate::export::write_scene_step_bytes_with_unit(&refs, self.unit)
+                crate::export::write_scene_step_bytes_opts(&refs, self.unit, self.export_settings.step)
+                    .map(|(bytes, _)| bytes)
                     .map_err(SceneError::OpFailed)
             }
             "png" => self.render_preview_scene_bytes(512),

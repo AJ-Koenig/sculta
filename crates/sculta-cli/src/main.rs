@@ -1,7 +1,7 @@
 //! sculta: Unix-composable headless 3D modeling CLI for AI agents.
 //!
 //! Usage:
-//!   sculta eval [--dialect pipe|compact] [--unit m|cm|mm|um|in|ft] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--json] [--scene] [--pivot origin|center|base] [--smooth DEG] [--out FILE] [--render PNG] [--draw SVG] [file|-]
+//!   sculta eval [--dialect pipe|compact] [--unit m|cm|mm|um|in|ft] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--json] [--scene] [--pivot origin|center|base] [--smooth DEG] [--step auto|faceted|strict] [--out FILE] [--render PNG] [--draw SVG] [file|-]
 //!   sculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]
 //!   sculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]
 //!   sculta inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>
@@ -38,7 +38,7 @@ fn print_help() {
         "sculta {VERSION} — pure-Rust headless 3D polyhedral modeling engine for AI agents\n\
          \n\
          USAGE:\n\
-           sculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\n\
+           sculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--step MODE] [--json] [--dialect pipe|compact] [file|-]\n\
            sculta lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\n\
            sculta render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\n\
            sculta draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\n\
@@ -65,6 +65,7 @@ fn print_help() {
            --json                Emit machine-readable JSON observation to stdout\n\
            --pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n\
            --smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\
+           --step MODE           STEP export: auto (checked analytic B-Rep, faceted fallback) | faceted | strict (default: auto)\n\
          \n\
          EXAMPLES:\n\
            sculta eval --scene --out scene.glb --render preview.png scene.sculta\n\
@@ -448,6 +449,17 @@ fn main() {
                 });
                 i += 2;
             }
+            "--step" => {
+                if i + 1 >= args.len() {
+                    eprintln!("ERR: --step requires value (auto|faceted|strict)");
+                    process::exit(2);
+                }
+                export_settings.step = sculta_core::StepMode::parse(&args[i + 1]).unwrap_or_else(|e| {
+                    eprintln!("ERR: {e}");
+                    process::exit(2);
+                });
+                i += 2;
+            }
             "--smooth" => {
                 let deg = args.get(i + 1).and_then(|v| v.parse::<f64>().ok()).filter(|d| d.is_finite() && *d >= 0.0);
                 let Some(deg) = deg else {
@@ -560,6 +572,9 @@ fn main() {
                 } else if let Err(e) = scene.export(out, None) {
                     fail_output(format!("export failed: {e}"));
                 }
+                if let Some(notice) = step_fallback_notice(out) {
+                    eprintln!("NOTE: {notice}");
+                }
             }
             if let Some(ref png) = render_path {
                 let res = if let Some(ref path) = camera_path {
@@ -648,6 +663,18 @@ fn main() {
 
 /// Exit with a usage error unless `path` ends in `.{ext}` (any case): the render path always
 /// gets PNG bytes and the draw path always gets SVG, whatever the file is called.
+/// The one-line fallback notice stamped into a written STEP file, if any part was downgraded
+/// from analytic B-Rep to faceted output.
+fn step_fallback_notice(path: &Path) -> Option<String> {
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    if ext != "step" && ext != "stp" {
+        return None;
+    }
+    let mut head = Vec::with_capacity(8192);
+    std::fs::File::open(path).ok()?.take(8192).read_to_end(&mut head).ok()?;
+    sculta_core::StepStamp::parse(&head)?.summary_line()
+}
+
 fn require_extension(flag: &str, path: &Path, ext: &str) {
     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
         eprintln!("ERR: {flag} expects a .{ext} path (got '{}')", path.display());

@@ -11,5 +11,10 @@ serde_json = "1.0"
 thiserror = "2.0"
 smallvec = { version = "1.16", features = ["serde"] }
 
+[features]
+# Corpus diagnostics: with `SCULTA_STEP_UNCHECKED=1`, write analytic STEP even when the output
+# checker rejects it (the defect goes to stderr), so OCCT can grade the checker. Never ship this.
+step-unchecked = []
+
 [lints]
 workspace = true

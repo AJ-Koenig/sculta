@@ -18,7 +18,7 @@ function printHelp() {
   process.stdout.write(
     `sculta ${VERSION} (WASM) — pure-Rust headless 3D polyhedral modeling engine for AI agents\n\n` +
       `USAGE:\n` +
-      `  sculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--critique] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\n` +
+      `  sculta eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--critique] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--step MODE] [--json] [--dialect pipe|compact] [file|-]\n` +
       `  sculta lint [--unit UNIT] [--strict|--no-strict] [--raw-box] [--json] [--dialect pipe|compact] [file|-]\n` +
       `  sculta render [--scene] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\n` +
       `  sculta draw [--scene] --out blueprint.svg [file|-]\n` +
@@ -36,6 +36,7 @@ function printHelp() {
       `  --unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n` +
       `  --strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n` +
       `  --critique            Run deterministic craftsmanship lint & assembly contact checks\n` +
+      `  --step MODE           STEP export: auto (checked analytic B-Rep, faceted fallback) | faceted | strict (default: auto)\n` +
       `  --json                Emit machine-readable JSON observation to stdout\n\n` +
       `EXAMPLES:\n` +
       `  sculta eval --scene --out scene.glb --render preview.png scene.sculta\n` +
@@ -132,6 +133,7 @@ async function main() {
   let exportScene = false;
   let pivot = null;
   let smoothDeg = null;
+  let stepMode = null;
   let outPath = null;
   let renderPath = null;
   let drawPath = null;
@@ -179,6 +181,11 @@ async function main() {
       pivot = requireVal(args, i++, a, "value (origin|center|base)").trim().toLowerCase();
       if (!["origin", "world", "center", "centre", "base", "bottom"].includes(pivot)) {
         usageErr(`unknown pivot '${pivot}' (expected origin, center, base)`);
+      }
+    } else if (a === "--step") {
+      stepMode = requireVal(args, i++, a, "value (auto|faceted|strict)").trim().toLowerCase();
+      if (!["auto", "faceted", "strict"].includes(stepMode)) {
+        usageErr(`unknown STEP mode '${stepMode}' (expected auto, faceted, strict)`);
       }
     } else if (a === "--smooth") {
       const raw = requireVal(args, i++, a, "angle in degrees (e.g. 35; 0 = flat)");
@@ -246,16 +253,24 @@ async function main() {
 
     if (outPath) {
       const ext = extname(outPath).replace(/^\./, "").toLowerCase();
+      if (stepMode !== null) session.setStepMode(stepMode);
+      let outBytes = null;
       if (exportScene) {
         if (ext === "blend") {
           await writeBlendFromGlbBytes(session.exportSceneBytes("glb"), outPath);
         } else {
-          await writeFile(outPath, session.exportSceneBytes(ext));
+          outBytes = session.exportSceneBytes(ext);
+          await writeFile(outPath, outBytes);
         }
       } else if (ext === "blend") {
         await writeBlendFromGlbBytes(session.exportBytes("glb"), outPath);
       } else {
-        await writeFile(outPath, session.exportBytes(ext));
+        outBytes = session.exportBytes(ext);
+        await writeFile(outPath, outBytes);
+      }
+      if (outBytes && (ext === "step" || ext === "stp")) {
+        const notice = session.stepNotice(outBytes);
+        if (notice) process.stderr.write(`NOTE: ${notice}\n`);
       }
     }
     if (renderPath) {

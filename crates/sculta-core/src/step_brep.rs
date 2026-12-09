@@ -16,16 +16,74 @@ use crate::analytic::{
     intersection_tangent, ortho_ref_dir, project_2_surfaces, snap_3_surfaces, AnalyticSurface,
     SurfaceRef,
 };
+use crate::brep_check::{
+    self, curve_tol, surface_band, CheckEdge, CheckFace, CheckModel, CheckStats, CurveGeom, Defect,
+    SeamLift, TriLift,
+};
 use crate::math::Vec3;
 use crate::mesh::PolyMesh;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 
 /// Metadata returned when emitting one `MANIFOLD_SOLID_BREP` solid into STEP.
 pub(crate) struct StepSolidInfo {
     pub msb_id: usize,
     /// `(advanced_face_entity_id, mesh_mat_id)` for every emitted `ADVANCED_FACE`.
     pub face_mats: Vec<(usize, u16)>,
+}
+
+/// A solid lifted to analytic B-Rep that passed every output-side check.
+pub(crate) struct LiftedSolid {
+    pub info: StepSolidInfo,
+    pub stats: CheckStats,
+    /// Analytic faces written as untagged planar facets after a localized lift or check failure.
+    pub demoted_faces: usize,
+}
+
+/// Lift attempts after the first: each demotes the analytic faces a failure was localized to.
+const MAX_DEMOTE_ROUNDS: usize = 16;
+
+/// Why a solid was written as faceted STEP instead of analytic B-Rep.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Fallback {
+    /// The mesh carries no analytic surface tags, so faceted output is exact, not a downgrade.
+    NoAnalyticSurfaces,
+    /// Faceted output was requested.
+    Requested,
+    /// Lifting could not build a consistent B-Rep.
+    Lift(&'static str),
+    /// Lifting built a B-Rep that failed the output-side check ([`crate::brep_check`]).
+    Check(Defect),
+}
+
+impl Fallback {
+    /// `true` when an analytic export was attempted and rejected.
+    #[must_use]
+    pub fn is_downgrade(&self) -> bool {
+        matches!(self, Self::Lift(_) | Self::Check(_))
+    }
+
+    /// Stable short code for reports and histograms.
+    #[must_use]
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::NoAnalyticSurfaces => "no-analytic-surfaces",
+            Self::Requested => "requested",
+            Self::Lift(_) => "lift",
+            Self::Check(d) => d.code(),
+        }
+    }
+}
+
+impl fmt::Display for Fallback {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NoAnalyticSurfaces => f.write_str("no analytic surfaces"),
+            Self::Requested => f.write_str("faceted output requested"),
+            Self::Lift(why) => write!(f, "lift failed: {why}"),
+            Self::Check(d) => write!(f, "check failed: {d}"),
+        }
+    }
 }
 
 /// Work triangle extracted from `PolyMesh`, carrying validated canonical surface assignment.
@@ -263,6 +321,33 @@ impl<'a> StepWriter<'a> {
         id
     }
 
+    /// Write `c` as a STEP curve entity. `cp_start` is the start vertex's `CARTESIAN_POINT`,
+    /// reused as the `LINE` origin.
+    fn curve(&mut self, c: &CurveGeom, cp_start: usize) -> usize {
+        match c {
+            CurveGeom::Line { p0, p1 } => self.line_curve(cp_start, *p0, *p1),
+            CurveGeom::Circle {
+                center,
+                axis,
+                ref_dir,
+                radius,
+            } => self.circle_curve(*center, *axis, *ref_dir, *radius),
+            CurveGeom::Ellipse {
+                center,
+                axis,
+                major_dir,
+                semi_major,
+                semi_minor,
+            } => self.ellipse_curve(*center, *axis, *major_dir, *semi_major, *semi_minor),
+            CurveGeom::BSpline {
+                ctrl,
+                knots,
+                mults,
+                closed,
+            } => self.bspline_cubic_curve(ctrl, knots, mults, *closed),
+        }
+    }
+
     fn edge_curve(&mut self, vp_start: usize, vp_end: usize, curve_id: usize) -> usize {
         let id = self.alloc();
         let _ = writeln!(
@@ -327,56 +412,78 @@ fn step_escape_str(s: &str) -> String {
         .collect()
 }
 
-/// Maximum legitimate chord sagitta for a `segs >= 16` polyhedral mesh face split by CSG.
-fn surface_validation_tol(surf: &AnalyticSurface, char_len: f64) -> (f64, f64) {
-    let base = 1e-4 * char_len;
-    // Chord sagitta of an inscribed 16-gon is R * (1 - cos(pi/16)) ~= 0.0192 * R.
-    // A CSG split point on a chord face can sit inward by up to ~0.025 * R (negative signed dist)
-    // and outward by at most `base`.
-    match *surf {
-        AnalyticSurface::Plane { .. } => (base, base),
-        AnalyticSurface::Cylinder { radius, .. } | AnalyticSurface::Sphere { radius, .. } => {
-            (base.max(0.036 * radius), base)
-        }
-        AnalyticSurface::Cone {
-            base_radius,
-            semi_angle,
-            ..
-        } => {
-            let eff_r = base_radius.max(char_len * 0.25 * semi_angle.sin());
-            (base.max(0.036 * eff_r), base)
-        }
-        AnalyticSurface::Torus {
-            major_radius,
-            minor_radius,
-            ..
-        } => (base.max(0.036 * (major_radius + minor_radius)), base),
-    }
-}
-
 /// Attempt to lift `mesh` into a watertight analytic B-Rep STEP solid (`MANIFOLD_SOLID_BREP`).
 ///
-/// Returns `Some(msb_entity_id)` when the mesh is closed, manifold, and carries at least one
-/// geometrically validated [`AnalyticSurface`]. Returns `None` without mutating `out` or `next_id`
-/// if the mesh has no analytic surfaces, is non-manifold/open, or fails geometric lifting
-/// verification—allowing callers to fall back seamlessly to faceted planar STEP export.
+/// Lifting builds the complete B-Rep in a staging buffer and records it as a
+/// [`CheckModel`]; [`brep_check::check`] then re-reads that proposal against the mesh. Only a
+/// solid that passes is appended to `out`.
+///
+/// With `demote`, a failure localized to one face, edge, or vertex (a [`Defect`] naming it, or
+/// an edge with no curve on both its surfaces) demotes only the analytic face involved to
+/// untagged planar facets, which keep their exact mesh vertex positions, and lifts and checks
+/// again. Only when a failure cannot be localized, or demotion stops making progress, is the
+/// whole solid rejected: then `out` and `next_id` are untouched and the returned [`Fallback`]
+/// names the first failure, so callers write faceted STEP instead of a wrong analytic shell.
 pub(crate) fn append_analytic_step_solid(
     mesh: &PolyMesh,
     solid_name: &str,
     out: &mut String,
     next_id: &mut usize,
-) -> Option<StepSolidInfo> {
+    demote: bool,
+) -> Result<LiftedSolid, Fallback> {
+    // Work-triangle indices forced untagged. Triangulation is deterministic, so they are stable
+    // across attempts.
+    let mut demoted_tris: BTreeSet<usize> = BTreeSet::new();
+    let mut demoted_faces = 0usize;
+    let mut first_failure: Option<Fallback> = None;
+    for _ in 0..=MAX_DEMOTE_ROUNDS {
+        let mut localized: Vec<Vec<usize>> = Vec::new();
+        match lift_once(mesh, solid_name, out, next_id, &demoted_tris, &mut localized) {
+            Ok(mut lifted) => {
+                lifted.demoted_faces = demoted_faces;
+                return Ok(lifted);
+            }
+            Err(fallback) => {
+                let first = first_failure.get_or_insert(fallback);
+                let before = demoted_tris.len();
+                for region in &localized {
+                    demoted_tris.extend(region.iter().copied());
+                }
+                if !demote || localized.is_empty() || demoted_tris.len() == before {
+                    return Err(first.clone());
+                }
+                demoted_faces += localized.len();
+            }
+        }
+    }
+    Err(first_failure.unwrap_or(Fallback::Lift("face demotion did not converge")))
+}
+
+/// One lift-and-check attempt with the triangles in `demoted` treated as untagged. On a failure
+/// localized to analytic faces, `localized` receives each such face's work triangles.
+fn lift_once(
+    mesh: &PolyMesh,
+    solid_name: &str,
+    out: &mut String,
+    next_id: &mut usize,
+    demoted: &BTreeSet<usize>,
+    localized: &mut Vec<Vec<usize>>,
+) -> Result<LiftedSolid, Fallback> {
+    const NOT_MANIFOLD: Fallback = Fallback::Lift("mesh is not closed and manifold");
+    const TRACE: Fallback = Fallback::Lift("face boundary could not be traced");
+    const TWIN: Fallback = Fallback::Lift("edge twins do not match");
+
     if mesh.verts.is_empty()
         || mesh.faces.is_empty()
         || mesh.surfaces.is_empty()
         || !mesh.faces.iter().any(|f| f.surface.is_some())
     {
-        return None;
+        return Err(Fallback::NoAnalyticSurfaces);
     }
 
     let bb = mesh.aabb();
     if !bb.is_valid() {
-        return None;
+        return Err(Fallback::Lift("mesh bounds are not finite"));
     }
     let char_len = bb.size().len().max(1.0);
     let merge_tol = 1e-6 * char_len;
@@ -459,9 +566,9 @@ pub(crate) fn append_analytic_step_solid(
             }
             let n_tri = cross / cl;
             let centroid = (pa + pb + pc) * (1.0 / 3.0);
-            let validated = canon_sr.filter(|sr| {
+            let validated = canon_sr.filter(|_| !demoted.contains(&tris.len())).filter(|sr| {
                 let s = &canon_surfs[sr.id as usize];
-                let (in_tol, out_tol) = surface_validation_tol(s, char_len);
+                let (in_tol, out_tol) = surface_band(s, char_len);
                 let in_band = |p: Vec3| {
                     let d = s.signed_distance(p);
                     d >= -in_tol && d <= out_tol
@@ -481,7 +588,7 @@ pub(crate) fn append_analytic_step_solid(
         }
     }
     if !any_valid_analytic || tris.len() < 4 {
-        return None;
+        return Err(Fallback::Lift("no face matches its tagged surface"));
     }
 
     // 3. Build manifold half-edge table: every directed edge `(u, v)` must appear once with a
@@ -492,13 +599,13 @@ pub(crate) fn append_analytic_step_solid(
             let u = t.v[k];
             let v = t.v[(k + 1) % 3];
             if half_edge_tri.insert((u, v), ti).is_some() {
-                return None;
+                return Err(NOT_MANIFOLD);
             }
         }
     }
     for &(u, v) in half_edge_tri.keys() {
         if !half_edge_tri.contains_key(&(v, u)) {
-            return None;
+            return Err(NOT_MANIFOLD);
         }
     }
 
@@ -586,12 +693,30 @@ pub(crate) fn append_analytic_step_solid(
                 _ => None,
             };
             if let Some(info) = info_opt {
+                let model = CheckModel {
+                    verts: Vec::new(),
+                    mesh_verts: Vec::new(),
+                    edges: Vec::new(),
+                    faces: vec![CheckFace {
+                        surface: canon_surfs[sr.id as usize],
+                        same_sense: sr.same_sense,
+                        facet: false,
+                        loops: Vec::new(),
+                        outer: None,
+                        tris: tri_positions(mesh, &tris, &regions[0].tris),
+                        lift: Vec::new(),
+                    }],
+                    char_len,
+                };
+                let mut stats = brep_check::exact_stats(&model);
+                stats.faces = info.face_mats.len();
+                stats.analytic_faces = info.face_mats.len();
                 out.push_str(&stage);
                 *next_id = stage_id;
-                return Some(info);
+                return Ok(LiftedSolid { info, stats, demoted_faces: 0 });
             }
         }
-        return None;
+        return Err(Fallback::Lift("single-face solid is not a full sphere or torus"));
     }
 
     // 5. Extract all B-Rep boundary half-edges `(u -> v)` where `reg_left != reg_right`.
@@ -623,7 +748,7 @@ pub(crate) fn append_analytic_step_solid(
         }
     }
     if boundary_he.is_empty() {
-        return None;
+        return Err(Fallback::Lift("no face boundaries"));
     }
 
     // Helper: given an incoming boundary half-edge `(u -> v)` on region `rl`, walk the manifold
@@ -642,7 +767,11 @@ pub(crate) fn append_analytic_step_solid(
         if vert_undir_deg[vi] == 0 {
             continue;
         }
-        if vert_regions[vi].len() >= 3 || vert_undir_deg[vi] != 2 {
+        // Untagged facets keep their exact triangle topology: every facet corner is a B-Rep
+        // vertex, so each facet edge is one straight mesh edge (#358: two-point facet seams were
+        // lifted to ill-conditioned ellipse arcs that turned thin facets inside out).
+        let touches_facet = vert_regions[vi].iter().any(|&ri| regions[ri].surf.is_none());
+        if touches_facet || vert_regions[vi].len() >= 3 || vert_undir_deg[vi] != 2 {
             is_brep_vert[vi] = true;
             continue;
         }
@@ -684,10 +813,10 @@ pub(crate) fn append_analytic_step_solid(
         let mut curr = v0;
         let mut is_closed = false;
         while !is_brep_vert[curr] {
-            let next = next_boundary_vert(rl, prev, curr)?;
-            let &(nrl, nrr) = boundary_he.get(&(curr, next))?;
+            let next = next_boundary_vert(rl, prev, curr).ok_or(TRACE)?;
+            let &(nrl, nrr) = boundary_he.get(&(curr, next)).ok_or(TRACE)?;
             if nrl != rl || nrr != rr || visited_he.contains(&(curr, next)) {
-                return None;
+                return Err(TRACE);
             }
             visited_he.insert((curr, next));
             verts.push(next);
@@ -720,10 +849,10 @@ pub(crate) fn append_analytic_step_solid(
         let mut prev = u0;
         let mut curr = v0;
         while curr != u0 {
-            let next = next_boundary_vert(rl, prev, curr)?;
-            let &(nrl, nrr) = boundary_he.get(&(curr, next))?;
+            let next = next_boundary_vert(rl, prev, curr).ok_or(TRACE)?;
+            let &(nrl, nrr) = boundary_he.get(&(curr, next)).ok_or(TRACE)?;
             if nrl != rl || nrr != rr || visited_he.contains(&(curr, next)) {
-                return None;
+                return Err(TRACE);
             }
             visited_he.insert((curr, next));
             verts.push(next);
@@ -737,7 +866,8 @@ pub(crate) fn append_analytic_step_solid(
             .iter()
             .enumerate()
             .min_by_key(|&(_, &vi)| vi)
-            .map(|(i, _)| i)?;
+            .map(|(i, _)| i)
+            .ok_or(TRACE)?;
         let mut rotated = Vec::with_capacity(verts.len());
         rotated.extend_from_slice(&ring[min_pos..]);
         rotated.extend_from_slice(&ring[..min_pos]);
@@ -762,7 +892,7 @@ pub(crate) fn append_analytic_step_solid(
     for rl in 0..regions.len() {
         for ch in &reg_dir_chains[rl] {
             if ch.verts.len() < 2 {
-                return None;
+                return Err(TRACE);
             }
             let first_he = (ch.verts[0], ch.verts[1]);
             let rev_first_he = (ch.verts[ch.verts.len() - 1], ch.verts[ch.verts.len() - 2]);
@@ -776,7 +906,7 @@ pub(crate) fn append_analytic_step_solid(
                         .zip(ch.verts.iter())
                         .all(|(a, b)| a == b)
                 {
-                    return None;
+                    return Err(TWIN);
                 }
                 he_to_edge.insert(first_he, (idx, false));
                 (idx, false)
@@ -793,7 +923,7 @@ pub(crate) fn append_analytic_step_solid(
                 (idx, true)
             };
             let v_start = ch.verts[0];
-            let v_end = *ch.verts.last()?;
+            let v_end = *ch.verts.last().ok_or(TRACE)?;
             reg_oriented_chains[rl].push((e_idx, same_sense, v_start, v_end));
         }
     }
@@ -810,7 +940,7 @@ pub(crate) fn append_analytic_step_solid(
         }
     }
     if edge_use_counts.iter().any(|&(t, f)| t != 1 || f != 1) {
-        return None;
+        return Err(TWIN);
     }
 
     // 9. Snap all B-Rep corner vertices onto their exact analytic surface intersections.
@@ -899,29 +1029,31 @@ pub(crate) fn append_analytic_step_solid(
     let mut vert_step_ids: HashMap<usize, (usize, usize)> = HashMap::with_capacity(snapped_vert.len());
     let mut sorted_bverts: Vec<usize> = snapped_vert.keys().copied().collect();
     sorted_bverts.sort_unstable();
+    let mut check_vid: HashMap<usize, usize> = HashMap::with_capacity(sorted_bverts.len());
+    let mut model = CheckModel {
+        verts: Vec::with_capacity(sorted_bverts.len()),
+        mesh_verts: Vec::with_capacity(sorted_bverts.len()),
+        edges: Vec::with_capacity(brep_edges.len()),
+        faces: Vec::with_capacity(regions.len()),
+        char_len,
+    };
     for vi in sorted_bverts {
         let (cp_id, vp_id) = w.vertex_point(snapped_vert[&vi]);
         vert_step_ids.insert(vi, (cp_id, vp_id));
+        check_vid.insert(vi, model.verts.len());
+        model.verts.push(snapped_vert[&vi]);
+        model.mesh_verts.push(mesh.verts[vi]);
     }
 
     // 11. Emit STEP EDGE_CURVE entities for every canonical B-Rep edge (LINE / CIRCLE / ELLIPSE /
     //     C1 Hermite cubic B_SPLINE_CURVE_WITH_KNOTS).
-    let curve_tol = 2e-4 * char_len;
-    let region_plane = |ri: usize| -> Option<AnalyticSurface> {
-        let t = &tris[*regions[ri].tris.first()?];
-        let p0 = mesh.verts[t.v[0]];
-        let p1 = mesh.verts[t.v[1]];
-        let p2 = mesh.verts[t.v[2]];
-        let n = (p1 - p0).cross(p2 - p0).normalized();
-        (n.len_sq() >= 0.5).then(|| AnalyticSurface::Plane {
-            origin: p0,
-            normal: n,
-            ref_dir: ortho_ref_dir(n, Some(p1 - p0)),
-        })
-    };
+    let curve_tol = curve_tol(char_len);
+    // Facet seams written as a conic, keyed by their (sorted) mesh edge, with the facet's plane.
+    let mut facet_seam_conics: HashMap<(usize, usize), AnalyticSurface> = HashMap::new();
+    let mut unlifted_edges: Vec<[usize; 2]> = Vec::new();
     for edge in &mut brep_edges {
         let v_start = edge.verts[0];
-        let v_end = *edge.verts.last()?;
+        let v_end = *edge.verts.last().ok_or(TRACE)?;
         let (cp_start, vp_start) = vert_step_ids[&v_start];
         let (_, vp_end) = vert_step_ids[&v_end];
         let p_start = snapped_vert[&v_start];
@@ -934,26 +1066,51 @@ pub(crate) fn append_analytic_step_solid(
             .surf
             .map(|sr| canon_surfs[sr.id as usize]);
 
-        // When an untagged planar facet borders a curved analytic surface, pass its exact facet
-        // Plane so the seam edge lifts to an exact Plane∩Quadric CIRCLE/ELLIPSE arc (zero sagitta!).
-        let eff_a = surf_a.or_else(|| surf_b.and_then(|_| region_plane(edge.reg_a)));
-        let eff_b = surf_b.or_else(|| surf_a.and_then(|_| region_plane(edge.reg_b)));
-
-        let curve_id = lift_edge_curve(
-            &mut w,
+        // A facet seam against a curved surface may lift to the exact facet-plane ∩ surface conic.
+        let facet_plane = match (surf_a, surf_b) {
+            (None, Some(_)) => facet_seam_plane(mesh, &tris, &regions[edge.reg_a].tris, v_start, v_end),
+            (Some(_), None) => facet_seam_plane(mesh, &tris, &regions[edge.reg_b].tris, v_start, v_end),
+            _ => None,
+        };
+        let Some(geom) = lift_edge_curve(
             mesh,
             &edge.verts,
             edge.is_closed,
-            cp_start,
             p_start,
             p_end,
-            eff_a.as_ref(),
-            eff_b.as_ref(),
-            surf_a.is_none() || surf_b.is_none(),
+            surf_a.as_ref(),
+            surf_b.as_ref(),
+            facet_plane.as_ref(),
             char_len,
             curve_tol,
-        )?;
+        ) else {
+            // Keep going so one attempt localizes every such edge; nothing below is committed.
+            unlifted_edges.push([edge.reg_a, edge.reg_b]);
+            continue;
+        };
+        if let (Some((plane, _)), true) = (facet_plane, geom.is_curved()) {
+            facet_seam_conics.insert((v_start.min(v_end), v_start.max(v_end)), plane);
+        }
+        let curve_id = w.curve(&geom, cp_start);
         edge.step_edge_curve_id = w.edge_curve(vp_start, vp_end, curve_id);
+        model.edges.push(CheckEdge {
+            v0: check_vid[&v_start],
+            v1: check_vid[&v_end],
+            closed: edge.is_closed,
+            curve: geom,
+            witness: edge.verts.iter().map(|&vi| mesh.verts[vi]).collect(),
+        });
+    }
+
+    if !unlifted_edges.is_empty() {
+        // A facet seam always lifts (to its straight mesh edge), so demoting one analytic side
+        // of each failing edge repairs it.
+        let picked: BTreeSet<usize> = unlifted_edges
+            .iter()
+            .filter_map(|pair| pick_demotion(&regions, pair))
+            .collect();
+        localized.extend(picked.into_iter().map(|ri| regions[ri].tris.clone()));
+        return Err(Fallback::Lift("edge has no curve on both neighbouring surfaces"));
     }
 
     // 12. Emit STEP surfaces and ADVANCED_FACEs for every B-Rep region.
@@ -973,13 +1130,17 @@ pub(crate) fn append_analytic_step_solid(
             &tris,
             &half_edge_tri,
             &tri_region,
-        )?;
+        )
+        .ok_or_else(|| {
+            localized.extend(pick_demotion(&regions, &[ri]).map(|ri| regions[ri].tris.clone()));
+            Fallback::Lift("face loops could not be assembled")
+        })?;
         if loops.is_empty() {
-            return None;
+            return Err(Fallback::Lift("face has no loops"));
         }
 
         // Determine surface entity and outer-bound index.
-        let (surf_step_id, same_sense, outer_idx) = if let Some(sr) = region.surf {
+        let (surf_step_id, surface, same_sense, outer_idx) = if let Some(sr) = region.surf {
             let sid = match canon_surf_step_id[sr.id as usize] {
                 Some(id) => id,
                 None => {
@@ -990,7 +1151,7 @@ pub(crate) fn append_analytic_step_solid(
             };
             let surf = &canon_surfs[sr.id as usize];
             let outer_i = pick_outer_loop_index(surf, sr.same_sense, &loops);
-            (sid, sr.same_sense, outer_i)
+            (sid, *surf, sr.same_sense, outer_i)
         } else {
             // Untagged single triangle facet -> exact PLANE.
             let t = &tris[region.tris[0]];
@@ -999,15 +1160,66 @@ pub(crate) fn append_analytic_step_solid(
             let p2 = mesh.verts[t.v[2]];
             let n = (p1 - p0).cross(p2 - p0).normalized();
             if n.len_sq() < 0.5 {
-                return None;
+                return Err(Fallback::Lift("degenerate facet"));
             }
             let pl = AnalyticSurface::Plane {
                 origin: p0,
                 normal: n,
                 ref_dir: ortho_ref_dir(n, Some(p1 - p0)),
             };
-            (w.surface(&pl), true, Some(0))
+            (w.surface(&pl), pl, true, Some(0))
         };
+        model.faces.push(CheckFace {
+            surface,
+            same_sense,
+            facet: region.surf.is_none(),
+            loops: loops.iter().map(|lp| lp.edges.clone()).collect(),
+            outer: outer_idx,
+            tris: tri_positions(mesh, &tris, &region.tris),
+            lift: match surface {
+                AnalyticSurface::Plane { .. } => Vec::new(),
+                _ => region
+                    .tris
+                    .iter()
+                    .map(|&ti| {
+                        let tv = tris[ti].v;
+                        // Lift each triangle edge the way its B-Rep edge was written.
+                        let seam = |k: usize| -> SeamLift {
+                            let (a, b) = (tv[k], tv[(k + 1) % 3]);
+                            let nr = tri_region[half_edge_tri[&(b, a)]];
+                            if nr == ri {
+                                return SeamLift::Free;
+                            }
+                            match regions[nr].surf {
+                                Some(s) => SeamLift::Surface(canon_surfs[s.id as usize]),
+                                None => facet_seam_conics
+                                    .get(&(a.min(b), a.max(b)))
+                                    .map_or(SeamLift::Chord, |&plane| SeamLift::Surface(plane)),
+                            }
+                        };
+                        let corner = |vi: usize| -> Vec3 {
+                            if let Some(&p) = snapped_vert.get(&vi) {
+                                return p;
+                            }
+                            let p = mesh.verts[vi];
+                            let other = vert_regions[vi]
+                                .iter()
+                                .find(|&&r| r != ri)
+                                .and_then(|&r| regions[r].surf)
+                                .map(|s| canon_surfs[s.id as usize]);
+                            match other {
+                                Some(o) => project_2_surfaces(&surface, &o, p, 0.03 * char_len),
+                                None => surface.project_point(p),
+                            }
+                        };
+                        TriLift {
+                            corners: tv.map(corner),
+                            seam: [seam(0), seam(1), seam(2)],
+                        }
+                    })
+                    .collect(),
+            },
+        });
 
         let mut bound_ids = Vec::with_capacity(loops.len() + 1);
         for (li, lp) in loops.iter().enumerate() {
@@ -1043,8 +1255,27 @@ pub(crate) fn append_analytic_step_solid(
     }
 
     if face_ids.is_empty() {
-        return None;
+        return Err(Fallback::Lift("no faces"));
     }
+
+    // Translation validation: nothing is committed unless the proposed B-Rep checks out.
+    let stats = match brep_check::check(&model) {
+        Ok(stats) => stats,
+        // Corpus diagnostics only (never in release builds): write the rejected B-Rep anyway so
+        // OCCT can judge whether the checker's verdict was right.
+        #[cfg(feature = "step-unchecked")]
+        Err(defect) if std::env::var_os("SCULTA_STEP_UNCHECKED").is_some() => {
+            eprintln!("sculta-check-unchecked: {solid_name}: {defect}");
+            brep_check::exact_stats(&model)
+        }
+        Err(defect) => {
+            // `model.faces` holds one face per region, in region order.
+            debug_assert_eq!(model.faces.len(), regions.len());
+            let involved = defect.involved_faces(&model);
+            localized.extend(pick_demotion(&regions, &involved).map(|ri| regions[ri].tris.clone()));
+            return Err(Fallback::Check(defect));
+        }
+    };
 
     let sh_id = w.alloc();
     let msb_id = w.alloc();
@@ -1058,7 +1289,28 @@ pub(crate) fn append_analytic_step_solid(
 
     out.push_str(&stage);
     *next_id = stage_id;
-    Some(StepSolidInfo { msb_id, face_mats })
+    Ok(LiftedSolid {
+        info: StepSolidInfo { msb_id, face_mats },
+        stats,
+        demoted_faces: 0,
+    })
+}
+
+/// Of the faces (regions) a failure involves, the analytic one to demote to facets: the one
+/// with the fewest triangles, so the least analytic area is given up. `None` when every
+/// involved face is already a facet.
+fn pick_demotion(regions: &[BRepRegion], involved: &[usize]) -> Option<usize> {
+    involved
+        .iter()
+        .copied()
+        .filter(|&ri| regions.get(ri).is_some_and(|r| r.surf.is_some()))
+        .min_by_key(|&ri| (regions[ri].tris.len(), ri))
+}
+
+fn tri_positions(mesh: &PolyMesh, tris: &[WorkTri], ids: &[usize]) -> Vec<[Vec3; 3]> {
+    ids.iter()
+        .map(|&ti| tris[ti].v.map(|vi| mesh.verts[vi]))
+        .collect()
 }
 
 fn dominant_region_mat(region_tris: &[usize], tris: &[WorkTri]) -> u16 {
@@ -1267,32 +1519,82 @@ fn find_interior_singular_apex(
     None
 }
 
-/// Lift one B-Rep edge chain onto the exact geometric curve entity (`LINE`, `CIRCLE`, `ELLIPSE`,
-/// or C1 Hermite cubic `B_SPLINE_CURVE_WITH_KNOTS`).
+/// Plane of the untagged facet triangle that owns mesh edge `a`–`b`, if it is well conditioned
+/// (not a needle or sliver whose normal is dominated by rounding), with the triangle's altitude
+/// over that edge.
+fn facet_seam_plane(
+    mesh: &PolyMesh,
+    tris: &[WorkTri],
+    region_tris: &[usize],
+    a: usize,
+    b: usize,
+) -> Option<(AnalyticSurface, f64)> {
+    let t = region_tris.iter().map(|&ti| &tris[ti]).find(|t| t.v.contains(&a) && t.v.contains(&b))?;
+    let [p0, p1, p2] = t.v.map(|vi| mesh.verts[vi]);
+    let n = (p1 - p0).cross(p2 - p0);
+    let longest = (p1 - p0).len_sq().max((p2 - p1).len_sq()).max((p0 - p2).len_sq());
+    // |n| = 2 × area; an equilateral triangle has |n| / longest² ≈ 0.87.
+    let well_conditioned = n.len() >= 1e-2 * longest;
+    if !well_conditioned {
+        return None;
+    }
+    let altitude = n.len() / (mesh.verts[b] - mesh.verts[a]).len().max(f64::MIN_POSITIVE);
+    let n = n.normalized();
+    Some((AnalyticSurface::Plane { origin: p0, normal: n, ref_dir: ortho_ref_dir(n, Some(p1 - p0)) }, altitude))
+}
+
+/// Lift one B-Rep edge chain onto its exact geometric curve (`LINE`, `CIRCLE`, `ELLIPSE`, or C1
+/// Hermite cubic `B_SPLINE_CURVE_WITH_KNOTS`).
 #[expect(
     clippy::too_many_arguments,
-    reason = "STEP curve emission takes surface pair, witness endpoints, and writer state"
+    reason = "curve lifting takes the surface pair, witness endpoints, and tolerances"
 )]
 fn lift_edge_curve(
-    w: &mut StepWriter<'_>,
     mesh: &PolyMesh,
     verts: &[usize],
     is_closed: bool,
-    cp_start: usize,
     p_start: Vec3,
     p_end: Vec3,
     surf_a: Option<&AnalyticSurface>,
     surf_b: Option<&AnalyticSurface>,
-    has_untagged_side: bool,
+    facet_plane: Option<&(AnalyticSurface, f64)>,
     char_len: f64,
     curve_tol: f64,
-) -> Option<usize> {
-    // Both sides untagged -> straight LINE segment (every untagged triangle edge has len 2).
+) -> Option<CurveGeom> {
+    // A side that is an untagged planar facet: every facet corner is a B-Rep vertex (kept at its
+    // mesh position), so the chain is exactly one mesh edge. Against a curved surface, the exact
+    // facet-plane ∩ surface conic through both corners is preferred, but only if it hugs the
+    // facet's edge within the surface's chord band: two points alone cannot tell the short arc
+    // from the long one, and a thin facet's plane can be ill-conditioned (#358). Otherwise the
+    // facet's own straight edge.
     let (Some(sa), Some(sb)) = (surf_a, surf_b) else {
-        if is_closed || verts.len() > 2 {
+        if is_closed || verts.len() != 2 {
             return None;
         }
-        return Some(w.line_curve(cp_start, p_start, p_end));
+        let line = CurveGeom::Line { p0: p_start, p1: p_end };
+        let curved = surf_a.or(surf_b).filter(|s| !matches!(s, AnalyticSurface::Plane { .. }));
+        if let (Some(curved), Some((plane, altitude))) = (curved, facet_plane) {
+            // The arc may bulge off the facet's straight edge by the surface's chord band, and
+            // by no more than a tenth of the facet's width there, so it cannot fold the facet.
+            let (inner, outer) = brep_check::surface_band(curved, char_len);
+            let band = inner.max(outer).min(0.1 * altitude);
+            // Both corners must lie on the conic: they are on the facet's plane by construction,
+            // so this holds exactly when they are on the true surface. A corner left on a chord
+            // would sit off the arc, and at a thin facet's sharp corner that gap alone can fold
+            // the facet's boundary.
+            let end_tol = (1e-6 * char_len).max(1e-3 * (p_end - p_start).len());
+            let conic = try_closed_form_curve(plane, curved, &[p_start, p_end], false, end_tol)
+                .filter(|c| {
+                    c.is_curved()
+                        && brep_check::dist_to_curve(c, p_start) <= end_tol
+                        && brep_check::dist_to_curve(c, p_end) <= end_tol
+                        && brep_check::curve_chord_dev(c, p_start, p_end) <= band
+                });
+            if let Some(conic) = conic {
+                return Some(conic);
+            }
+        }
+        return Some(line);
     };
 
     // Build polyline with snapped endpoints and original interior witnesses.
@@ -1307,43 +1609,56 @@ fn lift_edge_curve(
         }
     }
 
+    let line = || CurveGeom::Line { p0: p_start, p1: p_end };
+
     // 1. Plane ∩ Plane -> LINE (if collinear).
     if matches!(sa, AnalyticSurface::Plane { .. }) && matches!(sb, AnalyticSurface::Plane { .. }) {
         if !is_closed && is_polyline_collinear(&poly, curve_tol) {
-            return Some(w.line_curve(cp_start, p_start, p_end));
+            return Some(line());
         }
         return None;
     }
 
     // 2. Closed-form analytic intersection (LINE / CIRCLE / ELLIPSE) for Plane∩Quadric,
-    //    equal-radius intersecting cylinders, and coaxial quadric pairs.
-    if let Some(curve_id) = try_closed_form_curve(w, sa, sb, &poly, is_closed, cp_start, curve_tol) {
-        return Some(curve_id);
+    //    equal-radius intersecting cylinders, and coaxial quadric pairs. The conic must pass as
+    //    close to both corners as the checker demands of a curve; on a short edge that is tighter
+    //    than the witness tolerance, and a curve-hugging lift below reaches the corners exactly.
+    let witness_len: f64 = verts.windows(2).map(|w| (mesh.verts[w[1]] - mesh.verts[w[0]]).len()).sum();
+    let end_tol = brep_check::edge_end_tol(char_len, witness_len);
+    if let Some(curve) = try_closed_form_curve(sa, sb, &poly, is_closed, curve_tol)
+        .filter(|c| brep_check::dist_to_curve(c, p_start) <= end_tol && brep_check::dist_to_curve(c, p_end) <= end_tol)
+    {
+        return Some(curve);
     }
 
     // 2b. Tangent/ruling straight-line intersection between curved surfaces -> exact LINE.
     if !is_closed && is_polyline_collinear(&poly, curve_tol) {
         let mid = (p_start + p_end) * 0.5;
         if sa.signed_distance(mid).abs() <= curve_tol && sb.signed_distance(mid).abs() <= curve_tol {
-            return Some(w.line_curve(cp_start, p_start, p_end));
+            return Some(line());
         }
     }
 
     // 3. General curved-curved SSI (e.g. cyl∩cyl, cyl∩cone, cone∩plane oblique, torus∩cyl):
     //    Project witness polyline onto {f_a = 0, f_b = 0} with adaptive midpoint bisection and
     //    emit a C1 piecewise cubic Hermite B_SPLINE_CURVE_WITH_KNOTS.
-    if let Some(curve_id) =
-        lift_implicit_hermite_bspline(w, sa, sb, &poly, is_closed, char_len, curve_tol)
-    {
-        return Some(curve_id);
+    if let Some(curve) = lift_implicit_hermite_bspline(sa, sb, &poly, is_closed, char_len, curve_tol, false) {
+        return Some(curve);
     }
 
-    // Fallback for short straight edges on mixed untagged-facet seams where exact endpoints sit
-    // slightly off the quadric due to upstream polyhedral chord sagitta.
-    if has_untagged_side && !is_closed && verts.len() == 2 {
-        return Some(w.line_curve(cp_start, p_start, p_end));
+    // 4. A single mesh edge whose endpoints sit off the exact intersection by chord sagitta: keep
+    //    the mesh edge itself. The output checker confirms it stays on both surfaces' bands.
+    if !is_closed && verts.len() == 2 {
+        return Some(line());
     }
-    None
+
+    // 5. A longer chain whose end corners sit off the exact intersection by chord sagitta. A
+    //    corner that also bounds an untagged facet keeps its mesh position (step 9), and where a
+    //    helical thread meets a faceted bore that position is a split point on a polygon chord,
+    //    inside the exact surface. No conic reaches it. Lift the chain onto the intersection
+    //    between its ends and pull only the end segments to the pinned corners; the checker
+    //    confirms the curve still hugs the mesh edge and both surfaces' bands.
+    lift_implicit_hermite_bspline(sa, sb, &poly, is_closed, char_len, curve_tol, true)
 }
 
 fn is_polyline_collinear(poly: &[Vec3], tol: f64) -> bool {
@@ -1427,14 +1742,12 @@ fn verify_ellipse_poly(
 
 /// Try exact closed-form `LINE`, `CIRCLE`, or `ELLIPSE` lifting for `sa ∩ sb`.
 fn try_closed_form_curve(
-    w: &mut StepWriter<'_>,
     sa: &AnalyticSurface,
     sb: &AnalyticSurface,
     poly: &[Vec3],
     is_closed: bool,
-    cp_start: usize,
     tol: f64,
-) -> Option<usize> {
+) -> Option<CurveGeom> {
     let p_start = poly[0];
     let p_end = *poly.last()?;
 
@@ -1464,7 +1777,7 @@ fn try_closed_form_curve(
             if denom.abs() < 1e-8 {
                 // Plane parallel to cylinder axis -> generator LINE.
                 if !is_closed && is_polyline_collinear(poly, tol) {
-                    return Some(w.line_curve(cp_start, p_start, p_end));
+                    return Some(CurveGeom::Line { p0: p_start, p1: p_end });
                 }
                 return None;
             }
@@ -1475,7 +1788,7 @@ fn try_closed_form_curve(
                 if verify_circle_poly(center, ca, r, poly, tol) {
                     let axis = orient_ccw_axis(center, ca, poly);
                     let ref_dir = ortho_ref_dir(axis, Some(p_start - center));
-                    return Some(w.circle_curve(center, axis, ref_dir, r));
+                    return Some(CurveGeom::Circle { center, axis, ref_dir, radius: r });
                 }
             } else {
                 // Oblique plane ∩ cylinder -> exact ELLIPSE!
@@ -1485,7 +1798,7 @@ fn try_closed_form_curve(
                 let semi_major = r / denom.abs();
                 let axis = orient_ccw_axis(center, pn, poly);
                 if verify_ellipse_poly(center, axis, major_dir, semi_major, semi_minor, poly, tol) {
-                    return Some(w.ellipse_curve(center, axis, major_dir, semi_major, semi_minor));
+                    return Some(CurveGeom::Ellipse { center, axis, major_dir, semi_major, semi_minor });
                 }
             }
             None
@@ -1512,10 +1825,10 @@ fn try_closed_form_curve(
                 if r > 1e-9 && verify_circle_poly(center, ca, r, poly, tol) {
                     let axis = orient_ccw_axis(center, ca, poly);
                     let ref_dir = ortho_ref_dir(axis, Some(p_start - center));
-                    return Some(w.circle_curve(center, axis, ref_dir, r));
+                    return Some(CurveGeom::Circle { center, axis, ref_dir, radius: r });
                 }
             } else if !is_closed && is_polyline_collinear(poly, tol) {
-                return Some(w.line_curve(cp_start, p_start, p_end));
+                return Some(CurveGeom::Line { p0: p_start, p1: p_end });
             }
             None
         }
@@ -1539,7 +1852,7 @@ fn try_closed_form_curve(
                 if verify_circle_poly(center, pn, cr, poly, tol) {
                     let axis = orient_ccw_axis(center, pn, poly);
                     let ref_dir = ortho_ref_dir(axis, Some(p_start - center));
-                    return Some(w.circle_curve(center, axis, ref_dir, cr));
+                    return Some(CurveGeom::Circle { center, axis, ref_dir, radius: cr });
                 }
             }
             None
@@ -1575,7 +1888,7 @@ fn try_closed_form_curve(
                     if verify_circle_poly(center, ta, cr, poly, tol) {
                         let axis = orient_ccw_axis(center, ta, poly);
                         let ref_dir = ortho_ref_dir(axis, Some(p_start - center));
-                        return Some(w.circle_curve(center, axis, ref_dir, cr));
+                        return Some(CurveGeom::Circle { center, axis, ref_dir, radius: cr });
                     }
                 }
             } else if ta.dot(pn).abs() < 1e-8 && (po - tc).dot(pn).abs() <= tol {
@@ -1590,7 +1903,7 @@ fn try_closed_form_curve(
                 if verify_circle_poly(center, pn, minor_radius, poly, tol) {
                     let axis = orient_ccw_axis(center, pn, poly);
                     let ref_dir = ortho_ref_dir(axis, Some(p_start - center));
-                    return Some(w.circle_curve(center, axis, ref_dir, minor_radius));
+                    return Some(CurveGeom::Circle { center, axis, ref_dir, radius: minor_radius });
                 }
             }
             None
@@ -1635,13 +1948,7 @@ fn try_closed_form_curve(
                     let axis = orient_ccw_axis(center, pn, poly);
                     if verify_ellipse_poly(center, axis, major_dir, semi_major, semi_minor, poly, tol)
                     {
-                        return Some(w.ellipse_curve(
-                            center,
-                            axis,
-                            major_dir,
-                            semi_major,
-                            semi_minor,
-                        ));
+                        return Some(CurveGeom::Ellipse { center, axis, major_dir, semi_major, semi_minor });
                     }
                 }
             }
@@ -1672,7 +1979,7 @@ fn try_closed_form_curve(
                     if verify_circle_poly(center, ax, cr, poly, tol) {
                         let axis = orient_ccw_axis(center, ax, poly);
                         let ref_dir = ortho_ref_dir(axis, Some(p_start - center));
-                        return Some(w.circle_curve(center, axis, ref_dir, cr));
+                        return Some(CurveGeom::Circle { center, axis, ref_dir, radius: cr });
                     }
                 }
             }
@@ -1701,7 +2008,7 @@ fn try_closed_form_curve(
                 if verify_circle_poly(center, ax, r_exact, poly, tol) {
                     let axis = orient_ccw_axis(center, ax, poly);
                     let ref_dir = ortho_ref_dir(axis, Some(p_start - center));
-                    return Some(w.circle_curve(center, axis, ref_dir, r_exact));
+                    return Some(CurveGeom::Circle { center, axis, ref_dir, radius: r_exact });
                 }
             }
             None
@@ -1872,17 +2179,45 @@ fn exact_coaxial_circle(
 /// Project a curved-curved surface-intersection witness polyline onto `{f_a = 0, f_b = 0}`,
 /// adaptively bisect high-curvature chords, and emit a C1 piecewise cubic Hermite
 /// `B_SPLINE_CURVE_WITH_KNOTS` using exact implicit tangents `grad(f_a) × grad(f_b)`.
+///
+/// With `pinned_ends`, the chain's two end corners may sit off the intersection, each within its
+/// surfaces' chord bands (a corner kept at a mesh split point on a polygon chord); every interior
+/// knot must still lie on both surfaces, and the segments next to a pinned corner are not
+/// bisected, so the curve eases onto the corner over a whole mesh segment.
 fn lift_implicit_hermite_bspline(
-    w: &mut StepWriter<'_>,
     sa: &AnalyticSurface,
     sb: &AnalyticSurface,
     poly: &[Vec3],
     is_closed: bool,
     char_len: f64,
     curve_tol: f64,
-) -> Option<usize> {
+    pinned_ends: bool,
+) -> Option<CurveGeom> {
     if poly.len() < 2 {
         return None;
+    }
+    let on_both = |p: Vec3| sa.signed_distance(p).abs() <= curve_tol && sb.signed_distance(p).abs() <= curve_tol;
+    // A pinned corner lies within each surface's band on its own side: inside a curved surface by
+    // up to its facet sagitta, and as close to a plane as any mesh vertex on it.
+    let within_bands = |p: Vec3| {
+        [sa, sb].iter().all(|s| {
+            let (inner, outer) = brep_check::surface_band(s, char_len);
+            let d = s.signed_distance(p);
+            d >= -inner.max(curve_tol) && d <= outer.max(curve_tol)
+        })
+    };
+    let p_first = poly[0];
+    let p_last = *poly.last()?;
+    let first_pinned = pinned_ends && !on_both(p_first);
+    let last_pinned = pinned_ends && !on_both(p_last);
+    if pinned_ends {
+        if !(first_pinned || last_pinned) || !within_bands(p_first) || !within_bands(p_last) {
+            return None;
+        }
+        // The chain needs an interior witness on the intersection to lift onto.
+        if poly.len() < 3 {
+            return None;
+        }
     }
     let max_proj = 0.03 * char_len;
     let bisect_tol = 2e-6 * char_len;
@@ -1927,10 +2262,15 @@ fn lift_implicit_hermite_bspline(
         }
         let mut refined = Vec::with_capacity(pts.len() * 2);
         let mut inserted = false;
-        for seg in pts.windows(2) {
+        let last_seg = pts.len() - 2;
+        for (si, seg) in pts.windows(2).enumerate() {
             refined.push(seg[0]);
             let chord = (seg[1] - seg[0]).len();
-            if chord > bisect_tol * 4.0 && refined.len() < 256 {
+            // A segment ending at a pinned corner is not pulled onto the intersection: a knot
+            // there would turn the corner's offset into a kink.
+            let touches_pinned = (si == 0 && (first_pinned || (is_closed && last_pinned)))
+                || (si == last_seg && (last_pinned || (is_closed && first_pinned)));
+            if !touches_pinned && chord > bisect_tol * 4.0 && refined.len() < 256 {
                 let mid = (seg[0] + seg[1]) * 0.5;
                 let mid_proj = project_2_surfaces(sa, sb, mid, chord * 0.5);
                 if mid_proj.is_finite()
@@ -1950,9 +2290,12 @@ fn lift_implicit_hermite_bspline(
         }
     }
 
-    // Verify all projected curve knots lie on BOTH surfaces within tolerance.
-    for &p in &pts {
-        if sa.signed_distance(p).abs() > curve_tol || sb.signed_distance(p).abs() > curve_tol {
+    // Verify all projected curve knots lie on BOTH surfaces within tolerance (a pinned corner
+    // within its bands, checked above).
+    let n_pts = pts.len();
+    for (k, &p) in pts.iter().enumerate() {
+        let pinned = (k == 0 && first_pinned) || (k + 1 == n_pts && last_pinned);
+        if !pinned && !on_both(p) {
             return None;
         }
     }
@@ -1997,7 +2340,12 @@ fn lift_implicit_hermite_bspline(
         mults.push(if k + 1 == n_segs { 4 } else { 3 });
     }
 
-    Some(w.bspline_cubic_curve(&ctrl_pts, &knots, &mults, is_closed))
+    Some(CurveGeom::BSpline {
+        ctrl: ctrl_pts,
+        knots,
+        mults,
+        closed: is_closed,
+    })
 }
 
 /// Emit a complete closed `SPHERICAL_SURFACE` solid as 2 hemispherical `ADVANCED_FACE`s sharing

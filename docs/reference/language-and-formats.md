@@ -128,12 +128,39 @@ Import and export support are tracked separately below for core Sculta (`sculta`
 | Binary glTF 2.0 | `.glb` | Yes (`load()`, `inspect`) | Yes (`--out`, `--scene`) | Scaled to meters (`meters_per_unit()`) on export; converted back to scene unit on import | Y-up ↔ Z-up conversion, PBR material factors, optional `TEXCOORD_0` UVs generated via `unwrap()`; supports multi-node `--scene` / `scene: true`. See the round-trip matrix below. |
 | Wavefront OBJ | `.obj` | Yes (`load()`, `inspect`) | Yes (`--out`, `--scene`) | Raw model units (format has no unit field) | Polygons/triangles (`v`, `f` geometry only on import); supports multi-object `o <name>` `--scene` / `scene: true`. |
 | Binary / ASCII STL | `.stl` | Yes (`load()`, `inspect`) | Yes (binary `.stl`) | Raw model units (format has no unit field) | Triangulated mesh; supports combined `--scene` / `scene: true`. |
-| STEP AP214 | `.step`, `.stp` | No in core (opt-in `sculta-cad` crate) | Yes (`--out`, `--scene`) | Declares model unit in header | Lifts analytic B-Rep surfaces (`PLANE`, `CYLINDRICAL_SURFACE`, `CONICAL_SURFACE`, `SPHERICAL_SURFACE`, `TOROIDAL_SURFACE`) with exact analytic edges on tagged primitives/booleans, and falls back to watertight planar facets (`PLANE` faces) on untagged, imported, or deformed meshes; supports multi-solid `--scene` / `scene: true`. |
+| STEP AP214 | `.step`, `.stp` | No in core (opt-in `sculta-cad` crate) | Yes (`--out`, `--scene`) | Declares model unit in header | Lifts analytic B-Rep surfaces (`PLANE`, `CYLINDRICAL_SURFACE`, `CONICAL_SURFACE`, `SPHERICAL_SURFACE`, `TOROIDAL_SURFACE`) with exact analytic edges on tagged primitives/booleans. Each analytic solid is checked against its mesh before it is written; a face the check rejects is demoted to planar facets while the rest of the solid stays analytic, a solid whose failure cannot be pinned to a face, or that has no analytic surfaces (imported, deformed), is written as watertight planar facets (`PLANE` faces), and the outcome is stamped in the header (see [Checked STEP export](#checked-step-export)). Supports multi-solid `--scene` / `scene: true`. |
 | 3D Manufacturing Format | `.3mf` | No | Yes (`--out`, `--scene`) | Declares `model/@unit` | Ready for modern 3D-printing slicers; supports multi-object `--scene` / `scene: true`. |
 | PNG preview | `.png` | No | Yes (`--render`, `sculta render`) | Scale-invariant framed view | Pure-Rust software rasterizer (4-view `quad` default; single views `front\|back\|right\|left\|top\|iso`); supports `--scene` / `scene: true`. |
 | SVG blueprint | `.svg` | No | Yes (`--draw`, `sculta draw`) | Dimensioned in model units | 3-view orthographic engineering drawing; supports `--scene` / `scene: true`. |
 | Blender scene | `.blend` | No | Yes (CLI & MCP via local Blender bridge) | Scaled to meters via `.glb` bridge | Export-only: invokes a local Blender executable (`BLENDER_BIN` or `blender` on `PATH`) to import Sculta's `.glb` and save `.blend`; Sculta does not read existing `.blend` files. |
 | Autodesk FBX | `.fbx` | No | No | — | Not supported directly; convert to or from `.glb` in Blender or your DCC tool. |
+
+### Checked STEP export
+
+A `.step` export lifts each solid to an analytic B-Rep, then checks the result against the mesh it came from before writing it. The check runs in pure Rust inside the engine (no OpenCASCADE), and covers:
+
+- topology: every edge used exactly once in each direction, closed loops, no coincident vertices;
+- geometry: edge endpoints on their curves, each edge curve within a chord-height band of the mesh edges it replaces and on both of its surfaces;
+- faces: oriented boundary area agrees with the mesh, planar faces have exactly one counter-clockwise outer loop, and no loops cross;
+- volume: the B-Rep's volume agrees with the mesh's within the chord bound.
+
+A solid that passes is written analytically. When a failure is local — the check names one face, one edge, or one vertex, or lifting finds no curve for an edge — only the analytic face involved is demoted: its triangles are written as untagged planar facets at their exact mesh positions, and the solid is lifted and checked again. For an edge or vertex the smaller of the faces that meet there is demoted, so the least analytic area is given up. Only a failure that cannot be localized (the volume check, a facet the mesh itself makes degenerate), or demotion that stops making progress, sends the whole solid to watertight planar facets. Either way one bad face never costs a solid, and one bad solid never costs a scene, its analytic geometry, and no export produces an invalid file. Mesh formats (`.stl`, `.3mf`, `.obj`, `.glb`) are unaffected.
+
+| Mode | CLI | MCP `export` | JS/TS | Behaviour |
+| --- | --- | --- | --- | --- |
+| `auto` (default) | `--step auto` | `step: "auto"` | `exportBytes("step", { step: "auto" })` | Analytic where the check passes; rejected faces demoted to facets, or a faceted fallback per solid when the failure is not local. |
+| `faceted` | `--step faceted` | `step: "faceted"` | `{ step: "faceted" }` | Planar facets only (for tools that prefer meshes in STEP). |
+| `strict` | `--step strict` | `step: "strict"` | `{ step: "strict" }` | Fail instead of demoting any face or writing any faceted fallback. |
+
+The MCP `step` argument applies to that call only; `setStepMode(mode)` sets the session default in JS/TS. Every file carries the outcome in its header's `FILE_DESCRIPTION`:
+
+```text
+sculta-check v1 mode=auto solids=2/3 faces=31/3147 vol_mesh=8.853892012e3 vol_brep=8.853818735e3 vol_bound=3.361e0 downgrades=1 demoted=1 fallback=bad: lift failed: degenerate facet
+```
+
+`solids` and `faces` are analytic/total; a solid with demoted faces still counts as analytic, and its demoted faces count as facets. `vol_brep` is the engine's estimate of the B-Rep's volume, integrated about the same reference point OpenCASCADE uses so that the thin slivers between a curved face and a neighbouring facet's straight edge are counted the same way (OpenCASCADE agrees within 1e-4 on the test suites). `downgrades` counts solids that were tried and rejected (a requested `faceted` export is not a downgrade), `demoted` counts faces demoted to facets inside analytic solids, and `fallback` names the first downgraded solid's reason. When anything is downgraded or demoted the CLI prints one `NOTE: step: …` line on stderr (for example `step: 1 face demoted to planar facets; the rest is analytic B-Rep`) and MCP appends it to the export result; a clean export prints nothing extra. In JS/TS, `stepNotice(bytes)` returns the same line. Stamps written before `demoted` existed read as `demoted=0`.
+
+The engine is graded externally by `bench/verify_occt_step.py` (named CAD suite) and `bench/step_corpus.py` (seeded programs across every family of curved tool and operation, plus the sculta#358 fixtures). Both load each file in OpenCASCADE: CI runs 300 corpus programs against a committed baseline that analytic coverage may not drop below, and a nightly job runs 10,000 and grades each checker rejection against OpenCASCADE.
 
 ### What survives a `.glb` import → export round trip
 

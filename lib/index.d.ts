@@ -23,6 +23,8 @@ export type ScultaUnit = "m" | "cm" | "mm" | "um" | "in" | "ft";
 export type ScultaExportFormat = "glb" | "step" | "stp" | "3mf" | "stl" | "obj" | "svg" | "png";
 export type ScultaView = "quad" | "front" | "back" | "right" | "left" | "top" | "iso";
 export type ScultaRenderView = ScultaView;
+/** STEP export mode: checked analytic with per-solid faceted fallback, faceted only, or fail on any downgrade. */
+export type ScultaStepMode = "auto" | "faceted" | "strict";
 
 export interface ScultaSyncStatus {
   rev: number;
@@ -201,9 +203,19 @@ export class ScultaSession {
   /** Copy-on-write snapshot control: `checkpoint`, `rollback`, `undo`, or `reset`. */
   tx(action: "checkpoint" | "rollback" | "undo" | "reset", tag?: string): string;
   /** Export a part to `.glb`, `.step`, `.3mf`, `.stl`, `.obj`, `.svg`, or `.png` bytes. */
-  exportBytes(format: ScultaExportFormat, opts?: { part?: string; size?: number; view?: ScultaRenderView | string }): Uint8Array;
+  exportBytes(
+    format: ScultaExportFormat,
+    opts?: { part?: string; size?: number; view?: ScultaRenderView | string; step?: ScultaStepMode }
+  ): Uint8Array;
   /** Export all named scene parts as bytes (`.glb` default; also `.obj`, `.3mf`, `.stl`, `.step`, `.svg`, `.png`). */
-  exportSceneBytes(format?: ScultaExportFormat): Uint8Array;
+  exportSceneBytes(format?: ScultaExportFormat, opts?: { step?: ScultaStepMode }): Uint8Array;
+  /**
+   * Set the STEP export mode: `auto` (analytic, checked, per-solid faceted fallback), `faceted`, or
+   * `strict` (fail instead of falling back). Returns the previous mode.
+   */
+  setStepMode(mode: ScultaStepMode): ScultaStepMode;
+  /** The one-line STEP downgrade notice for exported STEP bytes, or `""` when every solid is analytic. */
+  stepNotice(bytes: Uint8Array): string;
   /** Render a studio PNG preview (`quad|front|back|right|left|top|iso`) of all named scene parts combined. */
   exportScenePngBytes(size?: number, view?: ScultaView | string): Uint8Array;
   /** Render a named view (`quad|front|back|right|left|top|iso`) PNG for a part or the full scene. */
@@ -231,6 +243,11 @@ export class ScultaEngine {
   constructor(instance: WebAssembly.Instance);
   /** Return the compact language reference or formal GBNF grammar. */
   spec(opts?: EngineSpecOptions): string;
+  /**
+   * Read the `sculta-check` stamp in STEP bytes and return the one-line downgrade notice, or `""`
+   * when every solid was written analytically.
+   */
+  stepNotice(bytes: Uint8Array): string;
   /** Return an on-demand domain spec (`deform|curves|uv|remesh|scene`). */
   specTopic(topic: string): string;
   /** Create a new stateful modeling session. */

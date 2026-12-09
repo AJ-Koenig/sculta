@@ -1,0 +1,44 @@
+name: STEP corpus (nightly)
+
+# 10,000 seeded programs through OpenCASCADE: zero invalid shells, zero missed defects, stamped
+# volume within 1e-4, no analytic regressions against the committed baseline. A second CLI built
+# with the `step-unchecked` diagnostic feature grades every checker rejection, splitting downgrades
+# into true catches and unneeded ones. The metrics JSON is kept as an artifact for publishing.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      count:
+        description: Generated programs
+        default: "10000"
+
+jobs:
+  corpus:
+    name: STEP corpus vs OpenCASCADE
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: astral-sh/setup-uv@v5
+      - name: Build release sculta CLI
+        run: cargo build --locked --release -p sculta-cli
+      - name: Build unchecked diagnostic CLI
+        run: cargo build --locked --release -p sculta-cli --features sculta-core/step-unchecked --target-dir target/unchecked
+      - name: Run the corpus
+        run: >-
+          uv run --python 3.12 --with cadquery-ocp python bench/step_corpus.py
+          --count ${{ github.event.inputs.count || '10000' }} --occt
+          --baseline bench/step_corpus_baseline.json
+          --unchecked target/unchecked/release/sculta
+          --metrics-out step_corpus_metrics.json
+      - name: Keep the metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: step-corpus-metrics
+          path: step_corpus_metrics.json
+          if-no-files-found: ignore

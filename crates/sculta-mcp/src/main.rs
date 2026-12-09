@@ -140,7 +140,8 @@ fn tools_schema() -> Value {
                     "part": { "type": "string" },
                     "scene": { "type": "boolean", "description": "All parts." },
                     "size": { "type": "integer", "description": "PNG px." },
-                    "view": { "type": "string", "description": "quad|front|back|right|left|top|iso" }
+                    "view": { "type": "string", "description": "quad|front|back|right|left|top|iso" },
+                    "step": { "type": "string", "description": "auto|faceted|strict" }
                 }
             }
         }
@@ -219,7 +220,36 @@ fn png_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
     None
 }
 
+/// [`export_paths_inner`] plus the one-line notice stamped into a STEP file whose analytic
+/// export fell back to faceted output (nothing is added for clean exports).
 fn export_single_path(
+    scene: &mut Scene,
+    p: &str,
+    part: Option<&str>,
+    is_scene: bool,
+    size: usize,
+    view: &str,
+) -> Result<(String, Option<Vec<u8>>), String> {
+    let (mut msg, png) = export_paths_inner(scene, p, part, is_scene, size, view)?;
+    if let Some(notice) = step_fallback_notice(Path::new(p)) {
+        msg.push_str("\nNOTE: ");
+        msg.push_str(&notice);
+    }
+    Ok((msg, png))
+}
+
+fn step_fallback_notice(path: &Path) -> Option<String> {
+    use std::io::Read as _;
+    let ext = path.extension()?.to_str()?.to_ascii_lowercase();
+    if ext != "step" && ext != "stp" {
+        return None;
+    }
+    let mut head = Vec::with_capacity(8192);
+    std::fs::File::open(path).ok()?.take(8192).read_to_end(&mut head).ok()?;
+    sculta_core::StepStamp::parse(&head)?.summary_line()
+}
+
+fn export_paths_inner(
     scene: &mut Scene,
     p: &str,
     part: Option<&str>,
@@ -537,15 +567,32 @@ fn handle_tool_call_result(scene: &mut Scene, name: &str, args: &Value) -> Resul
                 .filter(|s| !s.is_empty())
                 .unwrap_or("quad");
 
+            let step_mode = match args.get("step").and_then(|v| v.as_str()) {
+                Some(m) => sculta_core::StepMode::parse(m).map_err(|e| format!("ERR: {e}"))?,
+                None => scene.export_settings.step,
+            };
+
             let mut messages = Vec::with_capacity(paths.len() + 2);
             let mut pngs = Vec::new();
+            // `step` applies to this call only; the session's setting is restored afterwards.
+            let saved_mode = std::mem::replace(&mut scene.export_settings.step, step_mode);
+            let mut outcome = Ok(());
             for p in &paths {
-                let (msg, maybe_png) = export_single_path(scene, p, part, is_scene, size, view)?;
-                messages.push(msg);
-                if let Some(bytes) = maybe_png {
-                    pngs.push(bytes);
+                match export_single_path(scene, p, part, is_scene, size, view) {
+                    Ok((msg, maybe_png)) => {
+                        messages.push(msg);
+                        if let Some(bytes) = maybe_png {
+                            pngs.push(bytes);
+                        }
+                    }
+                    Err(e) => {
+                        outcome = Err(e);
+                        break;
+                    }
                 }
             }
+            scene.export_settings.step = saved_mode;
+            outcome?;
             if let Some(note) = multi_part_single_export_note(scene, part, is_scene) {
                 messages.push(note);
             }

@@ -127,7 +127,40 @@ section(flange, 0.0)
   s.tx("undo");
   assert.doesNotMatch(s.inspect().text, /unit=mm/);
   s.free();
-  console.log("PASS 1/5: JS/WASM ESM API (GLB/STEP/3MF/STL/OBJ/PNG/SVG + stateful tx)");
+
+  // Checked STEP export (sculta#358): analytic when the B-Rep checks out, a localized failure
+  // demotes only the faces involved, anything else falls back per solid with a stamped reason; `step` modes and the notice match the native CLI.
+  const stepSession = engine.createSession();
+  const stepText = (bytes) => new TextDecoder().decode(bytes);
+  stepSession.eval(
+    'units("mm")\n_cutter = thread(3.43325, 4.2, 1.25, 7.2) | move(0, 0, -1.25) | add(cyl(3.44325, 9, segs=64, z0=-1.25))\n' +
+      "nut = cyl(7.5, 6.5, segs=6, z0=0) | cut(_cutter)",
+    { strict: true }
+  );
+  const nutStep = stepSession.exportBytes("step", { part: "nut" });
+  assert.match(stepText(nutStep), /sculta-check v1 mode=auto solids=1\/1 .*downgrades=0 demoted=0 fallback=none/);
+  assert.match(stepText(nutStep), /CYLINDRICAL_SURFACE\(/);
+  assert.equal(stepSession.stepNotice(nutStep), "");
+  const nutFaceted = stepSession.exportBytes("step", { part: "nut", step: "faceted" });
+  assert.match(stepText(nutFaceted), /mode=faceted solids=0\/1 .*downgrades=0/);
+  assert.doesNotMatch(stepText(nutFaceted), /CYLINDRICAL_SURFACE\(/);
+  assert.equal(stepSession.setStepMode("auto"), "auto", "per-call step mode must be restored");
+  stepSession.eval(
+    'units("mm")\n_base = box(80, 33.561, 1.5, z0=0) | move(40, 18.023, 0)\n' +
+      "_front = extrude2d([(-0.02, 0), (0, 0), (0.392, 0.026), (0.776, 0.102), (1.148, 0.228), (1.5, 0.402), (1.826, 0.62), (2.121, 0.879), (11.849, 10.607), (10.789, 11.667), (1.061, 1.939), (0.913, 1.81), (0.75, 1.701), (0.574, 1.614), (0.388, 1.551), (0.196, 1.513), (0, 1.5), (-0.02, 1.5)], -80, 0) | rot(90, 0, 0) | rot(0, 0, 270) | move(0, 1.243, 0)\n" +
+      "bend = _base | add(_front)",
+    { strict: true }
+  );
+  const bendStep = stepSession.exportBytes("step", { part: "bend" });
+  assert.match(stepText(bendStep), /solids=1\/1 .*downgrades=0 demoted=1 fallback=none/);
+  assert.equal(stepSession.stepNotice(bendStep), "step: 1 face demoted to planar facets; the rest is analytic B-Rep");
+  assert.throws(() => stepSession.exportBytes("step", { part: "bend", step: "strict" }), /check failed/);
+  assert.equal(stepSession.setStepMode("auto"), "auto", "strict must be restored after a failed export");
+  const sceneStep = stepSession.exportSceneBytes("step");
+  assert.match(stepText(sceneStep), /solids=2\/2 .*downgrades=0 demoted=1 fallback=none/);
+  assert.throws(() => stepSession.setStepMode("exact"), /auto|faceted|strict/);
+  stepSession.free();
+  console.log("PASS 1/5: JS/WASM ESM API (GLB/STEP/3MF/STL/OBJ/PNG/SVG + stateful tx + checked STEP)");
 
   // 1b. Cloudflare Workers / Edge / Browser compatibility (zero node:* imports + WebAssembly.Module + Response + trap recovery)
   const edgeSrc = readFileSync(join(ROOT, "lib", "edge.mjs"), "utf-8");
