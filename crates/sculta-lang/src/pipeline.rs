@@ -12,6 +12,7 @@ use sculta_core::math::{Aabb, Vec3};
 use sculta_core::selector::{EdgeSelector, FaceSelector};
 use sculta_core::{PolyMesh, Scene};
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::f64::consts::PI;
 
 #[derive(Default)]
@@ -188,7 +189,9 @@ enum Val {
     Bool(bool),
     Str(String),
     List(Vec<Val>),
-    Mesh(PolyMesh),
+    /// Shared with the scene part and the variable it came from, so reading a part into a
+    /// boolean costs no copy of its mesh.
+    Mesh(Arc<PolyMesh>),
 }
 
 impl Val {
@@ -272,7 +275,7 @@ impl Val {
     }
     fn as_mesh(&self, ctx: &str) -> Result<PolyMesh, String> {
         match self {
-            Val::Mesh(m) => Ok(m.clone()),
+            Val::Mesh(m) => Ok((**m).clone()),
             _ => Err(format!("{ctx}: expected mesh")),
         }
     }
@@ -293,7 +296,7 @@ fn mesh_list(items: Vec<Val>, ctx: &str) -> Result<Vec<PolyMesh>, String> {
         .into_iter()
         .enumerate()
         .map(|(i, v)| match v {
-            Val::Mesh(m) => Ok(m),
+            Val::Mesh(m) => Ok(Arc::unwrap_or_clone(m)),
             _ => Err(format!("{ctx}: expected mesh or list of meshes (item {i} is not a mesh)")),
         })
         .collect()
@@ -914,7 +917,7 @@ impl<'a> Parser<'a> {
                         if !name.starts_with('_') {
                             let ctx = format!("line {stmt_line}");
                             self.scene
-                                .set_part(name.clone(), m)
+                                .set_part(name.clone(), Arc::unwrap_or_clone(m))
                                 .map_err(|e| self.map_scene_err(&ctx, e))?;
                             if let Some(grp) = self.pending_group.take() {
                                 self.scene
@@ -937,13 +940,11 @@ impl<'a> Parser<'a> {
                                 }
                             }
                             // Keep Parser::vars synced with the winding-corrected mesh stored in Scene.
-                            Val::Mesh(
-                                (**self
-                                    .scene
+                            Val::Mesh(Arc::clone(
+                                self.scene
                                     .get_part(&name)
-                                    .map_err(|e| format!("line {stmt_line}: {e}"))?)
-                                .clone(),
-                            )
+                                    .map_err(|e| format!("line {stmt_line}: {e}"))?,
+                            ))
                         } else {
                             Val::Mesh(m)
                         }
@@ -968,7 +969,7 @@ impl<'a> Parser<'a> {
             if self.scene.part_names().is_empty() {
                 let ctx = format!("line {stmt_line}");
                 self.scene
-                    .set_part("result", m)
+                    .set_part("result", Arc::unwrap_or_clone(m))
                     .map_err(|e| self.map_scene_err(&ctx, e))?;
                 for consumed in pending_consumed {
                     if consumed != "result" {
@@ -1149,7 +1150,7 @@ impl<'a> Parser<'a> {
                 let (pos_args, kw_args) = args_res?;
                 let base = self.mesh_or_union(cur, &format!("line {line}: pipe into '{op_name}'"))?;
                 let next_mesh = self.apply_pipe_op(base, &op_name, pos_args, kw_args, line)?;
-                cur = Val::Mesh(next_mesh);
+                cur = Val::Mesh(Arc::new(next_mesh));
             }
             if let Some(id) = head_ident {
                 if self.scene.get_part(&id).is_ok() {
@@ -1294,7 +1295,7 @@ impl<'a> Parser<'a> {
                             if self.bool_read_depth > 0 {
                                 self.consumed_reads.push(id.clone());
                             }
-                            Ok(Val::Mesh((**m).clone()))
+                            Ok(Val::Mesh(Arc::clone(m)))
                         } else if is_bare_selector_kw(id.as_str()) {
                             Ok(Val::Str(id))
                         } else {
@@ -2019,7 +2020,7 @@ impl<'a> Parser<'a> {
                     return Ok(Val::Mesh(base));
                 }
                 let out = self.apply_pipe_op(base, name, rest, kw, line)?;
-                return Ok(Val::Mesh(out));
+                return Ok(Val::Mesh(Arc::new(out)));
             }
             _ => {}
         }
@@ -2398,38 +2399,117 @@ impl<'a> Parser<'a> {
                 }
             }
         }
-        Ok(Val::Mesh(mesh))
+        Ok(Val::Mesh(Arc::new(mesh)))
     }
 
     /// A mesh, or a list of meshes taken as their boolean union, so
     /// `[cyl(...) for i in range(n)] | flat()` and `add([a, b])` work.
-    fn mesh_or_union(&mut self, v: Val, ctx: &str) -> Result<PolyMesh, String> {
+    fn mesh_or_union(&mut self, v: Val, ctx: &str) -> Result<Arc<PolyMesh>, String> {
         match v {
             Val::List(items) => {
                 let mut meshes = mesh_list(items, ctx)?;
                 let first = meshes.remove(0);
                 if meshes.is_empty() {
-                    return Ok(first);
+                    return Ok(Arc::new(first));
                 }
                 let op_id = self.scene.next_op();
                 sculta_core::boolean::boolean_batch(&first, &meshes, BoolOp::Union, None, op_id)
+                    .map(Arc::new)
                     .map_err(|e| format!("{ctx}: {e}"))
             }
             Val::Mesh(m) => Ok(m),
-            other => other.as_mesh(ctx),
+            other => other.as_mesh(ctx).map(Arc::new),
         }
     }
 
     fn apply_pipe_op(
         &mut self,
-        mesh: PolyMesh,
+        mesh: Arc<PolyMesh>,
         op_name: &str,
         pos: Vec<Val>,
         kw: HashMap<String, Val>,
         line: usize,
     ) -> Result<PolyMesh, String> {
-        self.apply_pipe_op_inner(mesh, op_name, pos, kw, line)
-            .map_err(|err| attach_topic_usage_hint(op_name, err))
+        let res = if is_boolean_op(op_name) {
+            // Booleans only read their input: no copy of a part read from a variable.
+            self.apply_boolean_op(&mesh, op_name, pos, kw, line)
+        } else {
+            self.apply_pipe_op_inner(Arc::unwrap_or_clone(mesh), op_name, pos, kw, line)
+        };
+        res.map_err(|err| attach_topic_usage_hint(op_name, err))
+    }
+
+    fn apply_boolean_op(
+        &mut self,
+        mesh: &PolyMesh,
+        op_name: &str,
+        pos: Vec<Val>,
+        kw: HashMap<String, Val>,
+        line: usize,
+    ) -> Result<PolyMesh, String> {
+        let ctx = format!("line {line}: | {op_name}()");
+        if let Some(allowed) = allowed_pipe_kwargs(op_name) {
+            check_allowed_kwargs(&kw, allowed, &ctx)?;
+        }
+        check_positional_count(pos.len(), max_pipe_positional(op_name), allowed_pipe_kwargs(op_name), &ctx)?;
+        let op_id = self.scene.next_op();
+        let kind = match op_name {
+            "add" | "union" => BoolOp::Union,
+            "intersect" => BoolOp::Intersect,
+            _ => BoolOp::Difference,
+        };
+        let operand = pos.first().or_else(|| kw.get("other")).ok_or(format!("{ctx}: missing operand"))?;
+        // A list operand stands for its union: add/cut take every mesh as a tool;
+        // intersect keeps what lies inside any of them.
+        let mut others: Vec<PolyMesh> = match operand {
+            Val::List(items) => mesh_list(items.clone(), &ctx)?,
+            v => vec![v.as_mesh(&ctx)?],
+        };
+        if kind == BoolOp::Intersect && others.len() > 1 {
+            let first = others.remove(0);
+            let u = sculta_core::boolean::boolean_batch(&first, &others, BoolOp::Union, None, op_id)
+                .map_err(|e| format!("{ctx}: {e}"))?;
+            others = vec![u];
+        }
+        let placements = if let Some(at) = kw.get("at") {
+            let pts = at.as_vec3_list(&ctx)?;
+            if pts.len() > MAX_BATCH_POINTS {
+                return Err(format!("{ctx}: at=[...] count {} exceeds limit ({MAX_BATCH_POINTS})", pts.len()));
+            }
+            pts
+        } else {
+            vec![Vec3::ZERO]
+        };
+        if placements.len() * others.len() > MAX_BATCH_POINTS {
+            return Err(format!(
+                "{ctx}: {} tools x {} placements exceeds limit ({MAX_BATCH_POINTS})",
+                others.len(),
+                placements.len()
+            ));
+        }
+        if placements.len() * others.len() > 1 {
+            let tools: Vec<PolyMesh> = placements
+                .iter()
+                .flat_map(|&p| {
+                    others.iter().map(move |o| {
+                        let mut inst = o.clone();
+                        if p.len_sq() > 1e-12 {
+                            inst.translate(p);
+                        }
+                        inst
+                    })
+                })
+                .collect();
+            sculta_core::boolean::boolean_batch(mesh, &tools, kind, None, op_id).map_err(|e| format!("{ctx}: {e}"))
+        } else if let (Some(&p), Some(o)) = (placements.first(), others.pop()) {
+            let mut inst = o;
+            if p.len_sq() > 1e-12 {
+                inst.translate(p);
+            }
+            sculta_core::boolean::boolean_op(mesh, &inst, kind, None, op_id).map_err(|e| format!("{ctx}: {e}"))
+        } else {
+            Ok(mesh.clone())
+        }
     }
 
     fn apply_pipe_op_inner(
@@ -2447,66 +2527,6 @@ impl<'a> Parser<'a> {
         check_positional_count(pos.len(), max_pipe_positional(op_name), allowed_pipe_kwargs(op_name), &ctx)?;
         let op_id = self.scene.next_op();
         match op_name {
-            "add" | "union" | "cut" | "sub" | "diff" | "intersect" => {
-                let kind = match op_name {
-                    "add" | "union" => BoolOp::Union,
-                    "intersect" => BoolOp::Intersect,
-                    _ => BoolOp::Difference,
-                };
-                let operand = pos.first().or_else(|| kw.get("other")).ok_or(format!("{ctx}: missing operand"))?;
-                // A list operand stands for its union: add/cut take every mesh as a tool;
-                // intersect keeps what lies inside any of them.
-                let mut others: Vec<PolyMesh> = match operand {
-                    Val::List(items) => mesh_list(items.clone(), &ctx)?,
-                    v => vec![v.as_mesh(&ctx)?],
-                };
-                if kind == BoolOp::Intersect && others.len() > 1 {
-                    let first = others.remove(0);
-                    let u = sculta_core::boolean::boolean_batch(&first, &others, BoolOp::Union, None, op_id)
-                        .map_err(|e| format!("{ctx}: {e}"))?;
-                    others = vec![u];
-                }
-                let placements = if let Some(at) = kw.get("at") {
-                    let pts = at.as_vec3_list(&ctx)?;
-                    if pts.len() > MAX_BATCH_POINTS {
-                        return Err(format!("{ctx}: at=[...] count {} exceeds limit ({MAX_BATCH_POINTS})", pts.len()));
-                    }
-                    pts
-                } else {
-                    vec![Vec3::ZERO]
-                };
-                if placements.len() * others.len() > MAX_BATCH_POINTS {
-                    return Err(format!(
-                        "{ctx}: {} tools x {} placements exceeds limit ({MAX_BATCH_POINTS})",
-                        others.len(),
-                        placements.len()
-                    ));
-                }
-                if placements.len() * others.len() > 1 {
-                    let tools: Vec<PolyMesh> = placements
-                        .iter()
-                        .flat_map(|&p| {
-                            others.iter().map(move |o| {
-                                let mut inst = o.clone();
-                                if p.len_sq() > 1e-12 {
-                                    inst.translate(p);
-                                }
-                                inst
-                            })
-                        })
-                        .collect();
-                    mesh = sculta_core::boolean::boolean_batch(&mesh, &tools, kind, None, op_id)
-                        .map_err(|e| format!("{ctx}: {e}"))?;
-                } else if let (Some(&p), Some(o)) = (placements.first(), others.pop()) {
-                    let mut inst = o;
-                    if p.len_sq() > 1e-12 {
-                        inst.translate(p);
-                    }
-                    mesh = sculta_core::boolean::boolean_op(&mesh, &inst, kind, None, op_id)
-                        .map_err(|e| format!("{ctx}: {e}"))?;
-                }
-                Ok(mesh)
-            }
             "bevel" => {
                 let sel_s = kw.get("edges").or_else(|| pos.first()).ok_or(format!("{ctx}: missing edges selector"))?.as_str(&ctx)?;
                 let sel = EdgeSelector::parse_simple(sel_s).map_err(|e| format!("{ctx}: {e}"))?;

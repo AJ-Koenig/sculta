@@ -224,7 +224,7 @@ impl Material {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Face {
     pub verts: SmallVec<[usize; 4]>,
     pub lineage: LineageId,
@@ -238,6 +238,24 @@ pub struct Face {
     pub colors: Vec<[f32; 4]>,
     #[serde(default)]
     pub surface: Option<SurfaceRef>,
+}
+
+// Field-for-field the derived clone, but the vertex list is copied as one slice instead of
+// element by element through `Extend`: whole-mesh copies are dominated by face clones.
+impl Clone for Face {
+    #[inline]
+    fn clone(&self) -> Self {
+        Self {
+            verts: SmallVec::from_slice(&self.verts),
+            lineage: self.lineage,
+            tags: if self.tags.is_empty() { SmallVec::new() } else { self.tags.clone() },
+            op_id: self.op_id,
+            mat_id: self.mat_id,
+            uvs: if self.uvs.is_empty() { Vec::new() } else { self.uvs.clone() },
+            colors: if self.colors.is_empty() { Vec::new() } else { self.colors.clone() },
+            surface: self.surface,
+        }
+    }
 }
 
 impl Face {
@@ -311,6 +329,12 @@ pub struct PolyMesh {
     /// never serialized.
     #[serde(skip)]
     si_cert: Option<u128>,
+    /// Geometry fingerprint of the state in which this mesh was last proven a closed, consistently
+    /// oriented 2-manifold (every edge used twice in opposite directions, one closed fan around every
+    /// vertex, no face repeating a vertex). Lets [`crate::MeshInvariants::compute`] skip the edge
+    /// and vertex-fan passes. Voided by any edit, like `si_cert`; never serialized.
+    #[serde(skip)]
+    manifold_cert: Option<u128>,
 }
 
 /// Two-lane multiply-rotate hasher for [`PolyMesh::geometry_fingerprint`] (deterministic,
@@ -367,6 +391,7 @@ impl PolyMesh {
             surfaces: Vec::new(),
             next_lineage: 1,
             si_cert: None,
+            manifold_cert: None,
         }
     }
 
@@ -396,10 +421,49 @@ impl PolyMesh {
         self.si_cert.is_some_and(|c| c == self.geometry_fingerprint())
     }
 
-    /// Record that the current geometry has been proven free of self-intersections. Only the
-    /// self-intersection checks call this, right after proving it.
-    pub(crate) fn certify_self_intersection_free(&mut self) {
-        self.si_cert = Some(self.geometry_fingerprint());
+    /// True if this exact geometry was proven a closed, consistently oriented 2-manifold without
+    /// pinched vertices (see `manifold_cert`). Costs one fingerprint pass.
+    pub fn manifold_certified(&self) -> bool {
+        self.manifold_cert.is_some_and(|c| c == self.geometry_fingerprint())
+    }
+
+    /// `(self_intersection_certified(), manifold_certified())` for one fingerprint pass.
+    pub(crate) fn certificates(&self) -> (bool, bool) {
+        if self.si_cert.is_none() && self.manifold_cert.is_none() {
+            return (false, false);
+        }
+        let fp = self.geometry_fingerprint();
+        (self.si_cert == Some(fp), self.manifold_cert == Some(fp))
+    }
+
+    /// Record the certificates just proven for the current geometry (one fingerprint pass); only
+    /// the checks that prove them call this. A `false` leaves that certificate as it was: a stale
+    /// one never matches the fingerprint.
+    pub(crate) fn add_certificates(&mut self, self_intersection_free: bool, manifold: bool) {
+        if !self_intersection_free && !manifold {
+            return;
+        }
+        let fp = self.geometry_fingerprint();
+        if self_intersection_free {
+            self.si_cert = Some(fp);
+        }
+        if manifold {
+            self.manifold_cert = Some(fp);
+        }
+    }
+
+    /// True if no face lists a vertex twice (from face `from` on). With an edge-manifold,
+    /// pinch-free proof this rules out the one case the boolean proofs and
+    /// [`crate::MeshInvariants::compute`] judge differently: a face using an edge twice.
+    pub(crate) fn faces_have_distinct_verts(&self, from: usize) -> bool {
+        self.faces[from.min(self.faces.len())..].iter().all(|f| {
+            let v = &f.verts;
+            match v.len() {
+                0..=2 => false,
+                3 => v[0] != v[1] && v[1] != v[2] && v[0] != v[2],
+                n => (1..n).all(|i| !v[..i].contains(&v[i])),
+            }
+        })
     }
 
     /// Append an exact [`AnalyticSurface`] entry to this mesh's surface table and return its ID.
@@ -1102,14 +1166,28 @@ impl PolyMesh {
     }
 
     pub fn tag_histogram(&self) -> BTreeMap<String, usize> {
-        // Borrowed keys while counting: one owned `String` per distinct tag, not one per face.
-        let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+        // Faces mostly share a handful of interned tag strings: count by string pointer in a short
+        // list first, then merge equal strings held by different allocations by name. Past the
+        // list's size the remaining tags are counted by name directly.
+        const PTR_SLOTS: usize = 32;
+        let mut by_ptr: Vec<(&str, usize)> = Vec::new();
+        let mut by_name: BTreeMap<&str, usize> = BTreeMap::new();
         for f in &self.faces {
             for t in &f.tags {
-                *counts.entry(t.as_str()).or_insert(0) += 1;
+                let s = t.as_str();
+                if let Some((_, c)) = by_ptr.iter_mut().find(|(k, _)| std::ptr::eq(*k, s)) {
+                    *c += 1;
+                } else if by_ptr.len() < PTR_SLOTS {
+                    by_ptr.push((s, 1));
+                } else {
+                    *by_name.entry(s).or_insert(0) += 1;
+                }
             }
         }
-        counts.into_iter().map(|(t, c)| (t.to_string(), c)).collect()
+        for (s, c) in by_ptr {
+            *by_name.entry(s).or_insert(0) += c;
+        }
+        by_name.into_iter().map(|(t, c)| (t.to_string(), c)).collect()
     }
 }
 

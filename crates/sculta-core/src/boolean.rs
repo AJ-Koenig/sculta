@@ -3500,7 +3500,15 @@ pub fn boolean_op(
     if let Some(msg) = silent_noop_reason(a, b, op, &res) {
         return Err(msg);
     }
-    certify_from_operand(a, &mut res, &prov);
+    let (a_si, a_manifold) = a.certificates();
+    let si = certify_from_operand(a, a_si, &res, &prov);
+    let manifold = match prov.proof {
+        Proof::Whole => true,
+        Proof::GivenA => a_manifold,
+        Proof::None => false,
+    } && !res.faces.is_empty()
+        && res.faces_have_distinct_verts(prov.kept_prefix);
+    res.add_certificates(si, manifold);
     Ok(res)
 }
 
@@ -3869,7 +3877,8 @@ fn boolean_op_unchecked(
             return None;
         }
         let kept = lp.keep.len();
-        lp.splice(a, m, to_world, op_id).map(|r| (r, Provenance { kept_prefix: kept, rebuilt_from: lp.patch }))
+        lp.splice(a, m, to_world, op_id)
+            .map(|r| (r, Provenance { kept_prefix: kept, rebuilt_from: lp.patch, proof: Proof::GivenA }))
     };
     let local_attempt = |tool: &PolyMesh| -> Option<(PolyMesh, Provenance)> {
         local_attempt_with(tool, false).or_else(|| local_attempt_with(tool, true))
@@ -3886,7 +3895,7 @@ fn boolean_op_unchecked(
         // Edge counts miss pinched (bow-tie) vertices; those deserve the retries too.
         bad0 = pinched_vertex_count(&res, None);
         if bad0 == 0 {
-            return Ok((unnormalize(res), Provenance::default()));
+            return Ok((unnormalize(res), Provenance { proof: Proof::Whole, ..Default::default() }));
         }
     }
     // A clean empty result is a real answer for cut/intersect (the tool swallows the part, or the
@@ -3927,7 +3936,7 @@ fn boolean_op_unchecked(
                     return Ok((PolyMesh::new(), Provenance::default()));
                 }
             }
-            return Ok((unnormalize(cand), Provenance::default()));
+            return Ok((unnormalize(cand), Provenance { proof: Proof::Whole, ..Default::default() }));
         }
         if bad < best_bad {
             best_bad = bad;
@@ -4766,6 +4775,17 @@ pub(crate) struct Provenance {
     kept_prefix: usize,
     /// With a known prefix: the faces of A the remaining faces were rebuilt from.
     rebuilt_from: Vec<usize>,
+    /// The result was proven a closed, oriented, pinch-free 2-manifold: outright (`Proof::Whole`)
+    /// or given that operand A is one (`Proof::GivenA`, a localized splice).
+    proof: Proof,
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Proof {
+    #[default]
+    None,
+    Whole,
+    GivenA,
 }
 
 /// Faces at most this many may be proven clean from scratch when an uncertified operand
@@ -4782,25 +4802,22 @@ const SI_CERTIFY_SMALL_FACES: usize = 1024;
 /// the new faces and the old faces near them, not with the whole part.
 ///
 /// `prov` says which faces of `res` may be verbatim faces of `prev` (see [`Provenance`]).
-pub(crate) fn certify_from_operand(prev: &PolyMesh, res: &mut PolyMesh, prov: &Provenance) {
+/// True if `res` is proven free of self-intersections; `prev_certified` says `prev` is.
+pub(crate) fn certify_from_operand(prev: &PolyMesh, prev_certified: bool, res: &PolyMesh, prov: &Provenance) -> bool {
     if res.faces.len() < 2 {
-        return;
+        return false;
     }
     // A small result is cheaper to prove from scratch, which also starts certification for
     // chains whose first operands were never checked.
-    let prove_small = |m: &mut PolyMesh| {
-        if m.faces.len() <= SI_CERTIFY_SMALL_FACES
+    let prove_small = |m: &PolyMesh| {
+        m.faces.len() <= SI_CERTIFY_SMALL_FACES
             && self_intersection_pass(m, None, OVERLAP_WORLD_BUDGET).0 == OverlapCheck::Clear
-        {
-            m.certify_self_intersection_free();
-        }
     };
-    let prev_ok = prev.self_intersection_certified()
+    let prev_ok = prev_certified
         || (prev.faces.len() <= SI_CERTIFY_SMALL_FACES
             && self_intersection_pass(prev, None, OVERLAP_WORLD_BUDGET).0 == OverlapCheck::Clear);
     if !prev_ok {
-        prove_small(res);
-        return;
+        return prove_small(res);
     }
     // Faces of `res` past the verbatim prefix are old iff their exact geometry is one of the
     // candidate faces of `prev` (the rebuilt patch, or all of `prev` when unknown).
@@ -4816,19 +4833,18 @@ pub(crate) fn certify_from_operand(prev: &PolyMesh, res: &mut PolyMesh, prov: &P
         .collect();
     let n_new = is_new.iter().filter(|&&n| n).count();
     if n_new == 0 {
-        res.certify_self_intersection_free();
-        return;
+        return true;
     }
     // The incremental check below never tests more pairs than the full check it replaces.
 
     // Same unit-extent frame as `self_intersection_pass(res, None, ..)`.
     let bb = res.aabb();
     if !bb.is_valid() {
-        return;
+        return false;
     }
     let extent = bb.size().x.max(bb.size().y).max(bb.size().z);
     if !extent.is_finite() || extent <= 0.0 {
-        return;
+        return false;
     }
     let center = (bb.min + bb.max) * 0.5;
     let shift = if center.x.abs().max(center.y.abs()).max(center.z.abs()) > 2.0 * extent {
@@ -4861,12 +4877,12 @@ pub(crate) fn certify_from_operand(prev: &PolyMesh, res: &mut PolyMesh, prov: &P
         bvh.query_aabb(&tris[i].aabb, SI_AABB_EPS, &mut hits);
         work = work.saturating_add(hits.len() as u64 + 1);
         if work > SELF_INTERSECTION_BUDGET {
-            return;
+            return false;
         }
         for &j in &hits {
             let j = j as usize;
             if j > i && si_pair_overlaps(tri_v[i], &tris[i], tri_v[j], &tris[j]) {
-                return;
+                return false;
             }
         }
     }
@@ -4889,17 +4905,17 @@ pub(crate) fn certify_from_operand(prev: &PolyMesh, res: &mut PolyMesh, prov: &P
             bvh.query_aabb(&t.aabb, SI_AABB_EPS, &mut hits);
             work = work.saturating_add(hits.len() as u64 + 1);
             if work > SELF_INTERSECTION_BUDGET {
-                return;
+                return false;
             }
             for &j in &hits {
                 let j = j as usize;
                 if si_pair_overlaps([a, b, c], &t, tri_v[j], &tris[j]) {
-                    return;
+                    return false;
                 }
             }
         }
     }
-    res.certify_self_intersection_free();
+    true
 }
 
 fn self_intersection_pass(mesh: &PolyMesh, frame: Option<[Vec3; 3]>, budget: u64) -> (OverlapCheck, Option<Vec3>) {
