@@ -9,6 +9,102 @@ use std::collections::{BTreeMap, HashMap};
 
 pub type LineageId = u64;
 
+/// An immutable semantic face tag. Clones share one allocation, so copying a mesh does not copy
+/// every face's tag strings. Serialized as a plain string.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Tag(std::sync::Arc<str>);
+
+impl Tag {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::ops::Deref for Tag {
+    type Target = str;
+    fn deref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::borrow::Borrow<str> for Tag {
+    fn borrow(&self) -> &str {
+        &self.0
+    }
+}
+
+impl AsRef<str> for Tag {
+    fn as_ref(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Tag {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Debug::fmt(&*self.0, f)
+    }
+}
+
+impl std::fmt::Display for Tag {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl From<&str> for Tag {
+    fn from(s: &str) -> Self {
+        Tag(s.into())
+    }
+}
+
+impl From<String> for Tag {
+    fn from(s: String) -> Self {
+        Tag(s.into())
+    }
+}
+
+impl From<&String> for Tag {
+    fn from(s: &String) -> Self {
+        Tag(s.as_str().into())
+    }
+}
+
+impl From<&Tag> for Tag {
+    fn from(t: &Tag) -> Self {
+        t.clone()
+    }
+}
+
+impl PartialEq<str> for Tag {
+    fn eq(&self, other: &str) -> bool {
+        &*self.0 == other
+    }
+}
+
+impl PartialEq<&str> for Tag {
+    fn eq(&self, other: &&str) -> bool {
+        &*self.0 == *other
+    }
+}
+
+impl PartialEq<String> for Tag {
+    fn eq(&self, other: &String) -> bool {
+        &*self.0 == other.as_str()
+    }
+}
+
+impl Serialize for Tag {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.0)
+    }
+}
+
+impl<'de> Deserialize<'de> for Tag {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        String::deserialize(d).map(Tag::from)
+    }
+}
+
 #[inline]
 fn default_emissive_strength() -> f32 {
     1.0
@@ -132,7 +228,7 @@ impl Material {
 pub struct Face {
     pub verts: SmallVec<[usize; 4]>,
     pub lineage: LineageId,
-    pub tags: SmallVec<[String; 2]>,
+    pub tags: SmallVec<[Tag; 2]>,
     pub op_id: u32,
     #[serde(default)]
     pub mat_id: u16,
@@ -158,7 +254,7 @@ impl Face {
         }
     }
 
-    pub fn with_tag(mut self, tag: impl Into<String>) -> Self {
+    pub fn with_tag(mut self, tag: impl Into<Tag>) -> Self {
         let t = tag.into();
         if !self.tags.iter().any(|x| x == &t) {
             self.tags.push(t);
@@ -166,7 +262,7 @@ impl Face {
         self
     }
 
-    pub fn add_tag(&mut self, tag: impl Into<String>) {
+    pub fn add_tag(&mut self, tag: impl Into<Tag>) {
         let t = tag.into();
         if !self.tags.iter().any(|x| x == &t) {
             self.tags.push(t);
@@ -209,6 +305,44 @@ pub struct PolyMesh {
     #[serde(default)]
     pub surfaces: Vec<AnalyticSurface>,
     next_lineage: LineageId,
+    /// Geometry fingerprint (see [`PolyMesh::geometry_fingerprint`]) of the state in which this
+    /// mesh was last proven free of self-intersections. Any later edit of `verts` or of a face's
+    /// vertex list changes the fingerprint and so voids the certificate automatically; it is
+    /// never serialized.
+    #[serde(skip)]
+    si_cert: Option<u128>,
+}
+
+/// Two-lane multiply-rotate hasher for [`PolyMesh::geometry_fingerprint`] (deterministic,
+/// platform-independent, no dependency). Not cryptographic: it guards against accidental reuse
+/// of a certificate after an edit, not against adversarially crafted collisions.
+struct GeomHasher {
+    a: u64,
+    b: u64,
+}
+
+impl GeomHasher {
+    fn new() -> Self {
+        Self { a: 0x243F_6A88_85A3_08D3, b: 0x1319_8A2E_0370_7344 }
+    }
+
+    #[inline]
+    fn word(&mut self, x: u64) {
+        self.a = (self.a.rotate_left(23) ^ x).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        self.b = (self.b ^ x.rotate_left(31)).wrapping_mul(0xC2B2_AE3D_27D4_EB4F).rotate_left(29);
+    }
+
+    fn finish(self) -> u128 {
+        let fmix = |mut k: u64| {
+            k ^= k >> 33;
+            k = k.wrapping_mul(0xFF51_AFD7_ED55_8CCD);
+            k ^= k >> 33;
+            k = k.wrapping_mul(0xC4CE_B9FE_1A85_EC53);
+            k ^ (k >> 33)
+        };
+        let (a, b) = (fmix(self.a ^ self.b.rotate_left(17)), fmix(self.b ^ self.a));
+        (u128::from(a) << 64) | u128::from(b)
+    }
 }
 
 impl Default for PolyMesh {
@@ -232,7 +366,40 @@ impl PolyMesh {
             pivot: None,
             surfaces: Vec::new(),
             next_lineage: 1,
+            si_cert: None,
         }
+    }
+
+    /// 128-bit fingerprint of everything the self-intersection check reads: vertex positions
+    /// (exact bits) and every face's vertex list in order. O(V + corners), no allocation.
+    pub fn geometry_fingerprint(&self) -> u128 {
+        let mut h = GeomHasher::new();
+        h.word(self.verts.len() as u64);
+        for v in &self.verts {
+            h.word(v.x.to_bits());
+            h.word(v.y.to_bits());
+            h.word(v.z.to_bits());
+        }
+        h.word(self.faces.len() as u64);
+        for f in &self.faces {
+            h.word(f.verts.len() as u64 | 1 << 63);
+            for &vi in &f.verts {
+                h.word(vi as u64);
+            }
+        }
+        h.finish()
+    }
+
+    /// True if this exact geometry was proven free of self-intersections (by the full check or
+    /// incrementally by a boolean from a certified operand). Costs one fingerprint pass.
+    pub fn self_intersection_certified(&self) -> bool {
+        self.si_cert.is_some_and(|c| c == self.geometry_fingerprint())
+    }
+
+    /// Record that the current geometry has been proven free of self-intersections. Only the
+    /// self-intersection checks call this, right after proving it.
+    pub(crate) fn certify_self_intersection_free(&mut self) {
+        self.si_cert = Some(self.geometry_fingerprint());
     }
 
     /// Append an exact [`AnalyticSurface`] entry to this mesh's surface table and return its ID.
@@ -456,7 +623,7 @@ impl PolyMesh {
         verts: impl Into<SmallVec<[usize; 4]>>,
         op_id: u32,
         lineage: Option<LineageId>,
-        tags: &[String],
+        tags: &[Tag],
     ) -> usize {
         let lid = lineage.unwrap_or_else(|| self.alloc_lineage());
         let mut f = Face::new(verts, lid, op_id);
@@ -469,8 +636,9 @@ impl PolyMesh {
     }
 
     pub fn tag_all_faces(&mut self, tag: &str) {
+        let tag = Tag::from(tag);
         for f in &mut self.faces {
-            f.add_tag(tag);
+            f.add_tag(&tag);
         }
     }
 
@@ -937,7 +1105,7 @@ impl PolyMesh {
         let mut map = BTreeMap::new();
         for f in &self.faces {
             for t in &f.tags {
-                *map.entry(t.clone()).or_insert(0) += 1;
+                *map.entry(t.to_string()).or_insert(0) += 1;
             }
         }
         map

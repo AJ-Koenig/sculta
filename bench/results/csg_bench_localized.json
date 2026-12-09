@@ -1,0 +1,310 @@
+{
+  "bracket_agent": {
+    "new": {
+      "ms": 137.73,
+      "part": "b",
+      "V": 1682,
+      "F": 3428,
+      "ok": true,
+      "genus": 19,
+      "vol": 71038.127,
+      "parts": [
+        [
+          "b",
+          19,
+          71038.127
+        ],
+        [
+          "base",
+          0,
+          57600.0
+        ],
+        [
+          "wall",
+          0,
+          28800.0
+        ]
+      ],
+      "deterministic": true
+    },
+    "base": {
+      "ms": 171.16,
+      "part": "b",
+      "V": 1605,
+      "F": 3274,
+      "ok": true,
+      "genus": 19,
+      "vol": 71038.127,
+      "parts": [
+        [
+          "b",
+          19,
+          71038.127
+        ],
+        [
+          "base",
+          0,
+          57600.0
+        ],
+        [
+          "wall",
+          0,
+          28800.0
+        ]
+      ],
+      "deterministic": true
+    }
+  },
+  "chain40_holes": {
+    "new": {
+      "ms": 129.22,
+      "part": "p",
+      "V": 2896,
+      "F": 5948,
+      "ok": true,
+      "genus": 40,
+      "vol": 91.006,
+      "parts": [
+        [
+          "p",
+          40,
+          91.006
+        ]
+      ],
+      "deterministic": true
+    },
+    "base": {
+      "ms": 346.42,
+      "part": "p",
+      "V": 2589,
+      "F": 5334,
+      "ok": true,
+      "genus": 40,
+      "vol": 91.006,
+      "parts": [
+        [
+          "p",
+          40,
+          91.006
+        ]
+      ],
+      "deterministic": true
+    }
+  },
+  "flange72_batch": {
+    "new": {
+      "ms": 368.86,
+      "part": "f",
+      "V": 5207,
+      "F": 10702,
+      "ok": true,
+      "genus": 73,
+      "vol": 60.783,
+      "parts": [
+        [
+          "f",
+          73,
+          60.783
+        ]
+      ],
+      "deterministic": true
+    },
+    "base": {
+      "ms": 474.44,
+      "part": "f",
+      "V": 5006,
+      "F": 10300,
+      "ok": true,
+      "genus": 73,
+      "vol": 60.783,
+      "parts": [
+        [
+          "f",
+          73,
+          60.783
+        ]
+      ],
+      "deterministic": true
+    }
+  },
+  "mill_slots_bores": {
+    "new": {
+      "ms": 31.81,
+      "part": "p",
+      "V": 919,
+      "F": 1874,
+      "ok": true,
+      "genus": 10,
+      "vol": 103.503,
+      "parts": [
+        [
+          "p",
+          10,
+          103.503
+        ]
+      ],
+      "deterministic": true
+    },
+    "base": {
+      "ms": 105.19,
+      "part": "p",
+      "V": 815,
+      "F": 1666,
+      "ok": true,
+      "genus": 10,
+      "vol": 103.503,
+      "parts": [
+        [
+          "p",
+          10,
+          103.503
+        ]
+      ],
+      "deterministic": true
+    }
+  },
+  "plate100_batch": {
+    "new": {
+      "ms": 307.64,
+      "part": "p",
+      "V": 7089,
+      "F": 14574,
+      "ok": true,
+      "genus": 100,
+      "vol": 46.488,
+      "parts": [
+        [
+          "p",
+          100,
+          46.488
+        ]
+      ],
+      "deterministic": true
+    },
+    "base": {
+      "ms": 1473.78,
+      "part": "p",
+      "V": 6525,
+      "F": 13446,
+      "ok": true,
+      "genus": 100,
+      "vol": 46.488,
+      "parts": [
+        [
+          "p",
+          100,
+          46.488
+        ]
+      ],
+      "deterministic": true
+    }
+  },
+  "plate20_batch": {
+    "new": {
+      "ms": 40.02,
+      "part": "p",
+      "V": 1369,
+      "F": 2814,
+      "ok": true,
+      "genus": 20,
+      "vol": 29.298,
+      "parts": [
+        [
+          "p",
+          20,
+          29.298
+        ]
+      ],
+      "deterministic": true
+    },
+    "base": {
+      "ms": 50.0,
+      "part": "p",
+      "V": 1325,
+      "F": 2726,
+      "ok": true,
+      "genus": 20,
+      "vol": 29.298,
+      "parts": [
+        [
+          "p",
+          20,
+          29.298
+        ]
+      ],
+      "deterministic": true
+    }
+  },
+  "seq24_bosses_union": {
+    "new": {
+      "ms": 51.39,
+      "part": "p",
+      "V": 1634,
+      "F": 3264,
+      "ok": true,
+      "genus": 0,
+      "vol": 35.057,
+      "parts": [
+        [
+          "p",
+          0,
+          35.057
+        ]
+      ],
+      "deterministic": true
+    },
+    "base": {
+      "ms": 203.44,
+      "part": "p",
+      "V": 1550,
+      "F": 3096,
+      "ok": true,
+      "genus": 0,
+      "vol": 35.057,
+      "parts": [
+        [
+          "p",
+          0,
+          35.057
+        ]
+      ],
+      "deterministic": true
+    }
+  },
+  "seq30_holes": {
+    "new": {
+      "ms": 96.21,
+      "part": "p",
+      "V": 2175,
+      "F": 4466,
+      "ok": true,
+      "genus": 30,
+      "vol": 29.326,
+      "parts": [
+        [
+          "p",
+          30,
+          29.326
+        ]
+      ],
+      "deterministic": true
+    },
+    "base": {
+      "ms": 601.87,
+      "part": "p",
+      "V": 1937,
+      "F": 3990,
+      "ok": true,
+      "genus": 30,
+      "vol": 29.326,
+      "parts": [
+        [
+          "p",
+          30,
+          29.326
+        ]
+      ],
+      "deterministic": true
+    }
+  }
+}

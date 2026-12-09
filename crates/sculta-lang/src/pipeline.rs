@@ -2415,6 +2415,7 @@ impl<'a> Parser<'a> {
                 sculta_core::boolean::boolean_batch(&first, &meshes, BoolOp::Union, None, op_id)
                     .map_err(|e| format!("{ctx}: {e}"))
             }
+            Val::Mesh(m) => Ok(m),
             other => other.as_mesh(ctx),
         }
     }

@@ -10,7 +10,7 @@ use crate::curves::{
 };
 use crate::invariants::MeshInvariants;
 use crate::math::Vec3;
-use crate::mesh::{edge_key, Face, PolyMesh};
+use crate::mesh::{edge_key, Face, PolyMesh, Tag};
 use crate::primitives::make_extrude_2d;
 use crate::selector::{EdgeSelector, FaceSelector};
 use smallvec::{smallvec, SmallVec};
@@ -2719,7 +2719,7 @@ pub fn decimate_mesh(
     let ratio = target_ratio.clamp(0.05, 1.0);
     // Triangulate into working mesh
     let mut verts: Vec<Vec3> = mesh.verts.clone();
-    let mut tris: Vec<([usize; 3], u16, SmallVec<[String; 2]>)> = Vec::new();
+    let mut tris: Vec<([usize; 3], u16, SmallVec<[Tag; 2]>)> = Vec::new();
     for (fi, f) in mesh.faces.iter().enumerate() {
         for tri in mesh.triangulate_face(fi) {
             if tri[0] != tri[1] && tri[1] != tri[2] && tri[2] != tri[0] {

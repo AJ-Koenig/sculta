@@ -179,7 +179,31 @@ impl MeshInvariants {
             }
         }
 
-        half_edges.sort_unstable_by_key(|&(u, v, _, _)| ((u as u64) << 32) | (v as u64));
+        // Group half-edges by (u, v): a counting sort on `u` (O(V + E)) followed by tiny per-bucket
+        // sorts on `v`, instead of one O(E log E) sort over the whole mesh.
+        let half_edges = {
+            let mut start: Vec<u32> = vec![0; verts + 1];
+            for &(u, ..) in &half_edges {
+                start[u as usize + 1] += 1;
+            }
+            for k in 0..verts {
+                start[k + 1] += start[k];
+            }
+            let mut fill = start.clone();
+            let mut grouped: Vec<(u32, u32, u32, i8)> = vec![(0, 0, 0, 0); half_edges.len()];
+            for &he in &half_edges {
+                let slot = &mut fill[he.0 as usize];
+                grouped[*slot as usize] = he;
+                *slot += 1;
+            }
+            for k in 0..verts {
+                let bucket = &mut grouped[start[k] as usize..start[k + 1] as usize];
+                if bucket.len() > 1 {
+                    bucket.sort_unstable_by_key(|&(_, v, f, d)| (v, f, d));
+                }
+            }
+            grouped
+        };
 
         let mut parent: Vec<u32> = (0..faces as u32).collect();
         let mut edges = 0usize;

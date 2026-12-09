@@ -1099,7 +1099,12 @@ impl Scene {
             inv = MeshInvariants::compute(&mesh);
         }
         let (cached_overlap, cached_self_ix) = if self.strict_manifold {
-            Self::validate_strict_solid(&name, "result", &mesh, &inv)?
+            let checks = Self::validate_strict_solid(&name, "result", &mesh, &inv)?;
+            if checks.1 == Some(OverlapCheck::Clear) && !mesh.self_intersection_certified() {
+                // Later booleans on this part then only re-check the faces they create.
+                mesh.certify_self_intersection_free();
+            }
+            checks
         } else {
             let ov = if inv.components <= 1 {
                 Some(OverlapCheck::Clear)
