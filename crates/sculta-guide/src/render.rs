@@ -20,9 +20,10 @@ use crate::color::srgb_to_linear;
 use crate::scene::GuideScene;
 use crate::strip::{render_strip, StripCtx};
 use crate::style::{GuideStyle, LineEnds, Look, Pass};
+use crate::texture::Texture;
 use sculta_core::math::Vec3;
 use sculta_core::render::{encode_png_rgba, Camera};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
@@ -171,7 +172,7 @@ impl View {
         let (scale, persp) = match (cam.ortho_height, cam.fov_y_degrees) {
             (Some(oh), None) if oh > 0.0 => (h / oh, false),
             (None, Some(a)) if a > 0.0 && a < 180.0 => {
-                (h * 0.5 / (a.to_radians() * 0.5).tan(), true)
+                (h * 0.5 / libm::tan(a.to_radians() * 0.5), true)
             }
             _ => {
                 return Err("supply one positive ortho_height or fov_y_degrees in (0, 180)".into())
@@ -234,14 +235,15 @@ impl View {
     }
 }
 
-/// An object's resolved look.
-pub(crate) struct Shade {
+/// A look, resolved.
+pub(crate) struct Shade<'a> {
     pub flat: bool,
-    pub holdout: bool,
     /// Band colours, linear.
     pub bands: [[f32; 3]; 3],
     pub light: [f64; 3],
     pub band_edges: [f64; 2],
+    /// An image multiplying the bands: `texel * scale + offset`.
+    pub tex: Option<(&'a Texture, [f32; 3], [f32; 3])>,
 }
 
 /// A triangle of the picture.
@@ -251,7 +253,11 @@ pub(crate) struct Tri {
     pub n: [[f32; 3]; 3],
     /// Shading normals (packed like the GPU's).
     pub ns: [[f32; 3]; 3],
+    /// Corner texture coordinates (zero without them).
+    pub uv: [[f32; 2]; 3],
     pub obj: u32,
+    /// Index into the picture's shades.
+    pub look: u32,
     pub front: bool,
 }
 
@@ -277,7 +283,11 @@ pub(crate) struct Seg {
     pub jf: [[f64; 2]; 2],
 }
 
-fn shade_of(look: &Look, style: &GuideStyle, holdout: bool) -> Shade {
+fn shade_of<'a>(
+    look: &Look,
+    style: &GuideStyle,
+    textures: &'a BTreeMap<String, Texture>,
+) -> Result<Shade<'a>, String> {
     let f32a = |c: [f64; 3]| c.map(|x| x as f32);
     let (flat, bands) = if let Some(c) = look.flat {
         (true, [f32a(c); 3])
@@ -296,14 +306,24 @@ fn shade_of(look: &Look, style: &GuideStyle, holdout: bool) -> Shade {
     } else {
         (false, [[0.6; 3]; 3])
     };
+    let tex = match &look.texture {
+        None => None,
+        Some(name) => Some((
+            textures
+                .get(name)
+                .ok_or_else(|| format!("texture {name:?} is not loaded"))?,
+            f32a(look.texture_scale.unwrap_or([1.0; 3])),
+            f32a(look.texture_offset.unwrap_or([0.0; 3])),
+        )),
+    };
     let l = Vec3::from_array(look.light.unwrap_or(style.light)).normalized();
-    Shade {
+    Ok(Shade {
         flat,
-        holdout,
         bands,
         light: l.to_array(),
         band_edges: look.band_edges.unwrap_or(style.band_edges),
-    }
+        tex,
+    })
 }
 
 /// Canonical key of an undirected edge between two vertex ids.
@@ -325,11 +345,10 @@ fn render_sel(
     let ssf = ss as f64;
 
     let shades: Vec<Shade> = scene
-        .objects
+        .looks
         .iter()
-        .zip(&sel.holdout)
-        .map(|(o, &hold)| shade_of(&o.look, style, hold))
-        .collect();
+        .map(|l| shade_of(l, style, &scene.textures))
+        .collect::<Result<_, _>>()?;
     let proj: Vec<[f64; 3]> = scene.verts.iter().map(|&p| view.project(p)).collect();
 
     // ---- triangles with corner normals
@@ -362,11 +381,27 @@ fn render_sel(
         } else {
             n
         };
+        let look = st.look;
+        let textured = shades.get(look as usize).ok_or_else(|| {
+            format!("a triangle of object {obj} names look {look}, which the scene lacks")
+        })?;
+        if textured.tex.is_some() && st.uv.is_none() {
+            return Err(format!(
+                "object {:?}: a textured look on faces without texture coordinates",
+                scene
+                    .objects
+                    .get(obj as usize)
+                    .map(|o| o.name.as_str())
+                    .unwrap_or("?")
+            ));
+        }
         tris.push(Tri {
             v: st.v,
             n,
             ns,
+            uv: st.uv.unwrap_or_default(),
             obj,
+            look,
             front,
         });
         face_n.push(fnorm);
@@ -378,7 +413,7 @@ fn render_sel(
     // ---- line segments, in sample space
     let r_line = style.line_px * 0.5 * ssf;
     let r_crease = style.crease_px * 0.5 * ssf;
-    let cos_crease = (std::f64::consts::PI - style.crease_angle_deg.to_radians()).cos();
+    let cos_crease = libm::cos(std::f64::consts::PI - style.crease_angle_deg.to_radians());
     let mut segs: Vec<Seg> = Vec::new();
     let draws: Vec<bool> = tris.iter().map(|t| sel.lines[t.obj as usize]).collect();
     let push_seg = |segs: &mut Vec<Seg>,
@@ -571,7 +606,7 @@ fn render_sel(
     let kernel: Vec<(i64, f32)> = (-kr..ss as i64 + kr)
         .filter_map(|m| {
             let dpx = ((m as f64 + 0.5) - ssf * 0.5) / ssf;
-            (dpx.abs() <= rad).then(|| (m, (-0.5 * (dpx / sigma).powi(2)).exp() as f32))
+            (dpx.abs() <= rad).then(|| (m, libm::exp(-0.5 * (dpx / sigma) * (dpx / sigma)) as f32))
         })
         .collect();
     let ksum: f32 = kernel.iter().map(|k| k.1).sum();
@@ -599,6 +634,7 @@ fn render_sel(
         face_n: &face_n,
         verts: &scene.verts,
         shades: &shades,
+        holdout: &sel.holdout,
         segs: &segs,
         ss,
         ws,

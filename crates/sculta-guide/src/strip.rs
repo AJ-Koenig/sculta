@@ -19,7 +19,9 @@ pub(crate) struct StripCtx<'a> {
     pub can_occlude: &'a [bool],
     pub face_n: &'a [Vec3],
     pub verts: &'a [Vec3],
-    pub shades: &'a [Shade],
+    pub shades: &'a [Shade<'a>],
+    /// Per object: drawn as a hole.
+    pub holdout: &'a [bool],
     pub segs: &'a [Seg],
     /// Samples per pixel along each axis.
     pub ss: usize,
@@ -271,7 +273,7 @@ pub(crate) fn render_strip(
             if t <= 0.0 {
                 1.0
             } else {
-                (1.0 - ((t + 1.0) / n).powi(2)).max(0.0).sqrt()
+                (1.0 - ((t + 1.0) / n) * ((t + 1.0) / n)).max(0.0).sqrt()
             }
         };
         let (w0, w1) = (w(t), w(t + 1.0));
@@ -399,7 +401,7 @@ pub(crate) fn render_strip(
                 continue;
             }
         }
-        let dl = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+        let dl = ((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])).sqrt();
         let steps = ((dl * (t1 - t0) / 0.5).ceil() as usize).max(1);
         let (za, zb) = (view.zlin(a[2]), view.zlin(b[2]));
         let at = |t: f64| -> [f64; 3] {
@@ -456,7 +458,7 @@ pub(crate) fn render_strip(
                 (s0, pa, [-dir[0], -dir[1]], s.jf[0]),
                 (s1, pb, dir, s.jf[1]),
             ] {
-                let fl = ((f[0] - p[0]).powi(2) + (f[1] - p[1]).powi(2)).sqrt();
+                let fl = ((f[0] - p[0]) * (f[0] - p[0]) + (f[1] - p[1]) * (f[1] - p[1])).sqrt();
                 if style == END_JOIN && fl > 0.0 {
                     mitre(
                         mask,
@@ -524,27 +526,43 @@ pub(crate) fn render_strip(
             continue;
         }
         let t = &c.tris[ti as usize];
-        let sh = &c.shades[t.obj as usize];
-        if sh.holdout {
+        if c.holdout[t.obj as usize] {
             *out = [0.0; 4];
             continue;
         }
-        if sh.flat {
-            let b = sh.bands[0];
-            *out = [b[0], b[1], b[2], 1.0];
-            continue;
-        }
+        let sh = &c.shades[t.look as usize];
         let px = (idx % ws) as f64 + 0.5;
         let py = ((idx / ws) as i64 + ry0) as f64 + 0.5;
-        let p = tri_proj(ti);
-        let Some([mut w0, mut w1, mut w2]) = bary(&p, px, py) else {
+        // the sample's place on the triangle, for the normal and the image
+        let at = || {
+            let p = tri_proj(ti);
+            let [w0, w1, w2] = bary(&p, px, py)?;
+            Some(if view.persp {
+                let (a, b, cc) = (w0 / p[0][2], w1 / p[1][2], w2 / p[2][2]);
+                let s = a + b + cc;
+                [a / s, b / s, cc / s]
+            } else {
+                [w0, w1, w2]
+            })
+        };
+        let tint = |b: [f32; 3], w: Option<[f64; 3]>| -> [f32; 4] {
+            let Some((tex, scale, offset)) = sh.tex else {
+                return [b[0], b[1], b[2], 1.0];
+            };
+            let [w0, w1, w2] = w.unwrap_or([1.0, 0.0, 0.0]);
+            let uv =
+                |k: usize| w0 * t.uv[0][k] as f64 + w1 * t.uv[1][k] as f64 + w2 * t.uv[2][k] as f64;
+            let texel = tex.sample(uv(0), uv(1));
+            let m = |k: usize| b[k] * (texel[k] * scale[k] + offset[k]);
+            [m(0), m(1), m(2), 1.0]
+        };
+        if sh.flat {
+            *out = tint(sh.bands[0], if sh.tex.is_some() { at() } else { None });
+            continue;
+        }
+        let Some([w0, w1, w2]) = at() else {
             continue;
         };
-        if view.persp {
-            let (a, b, cc) = (w0 / p[0][2], w1 / p[1][2], w2 / p[2][2]);
-            let s = a + b + cc;
-            (w0, w1, w2) = (a / s, b / s, cc / s);
-        }
         let mut nrm = [0f64; 3];
         for (k, x) in nrm.iter_mut().enumerate() {
             *x = w0 * t.ns[0][k] as f64 + w1 * t.ns[1][k] as f64 + w2 * t.ns[2][k] as f64;
@@ -575,8 +593,7 @@ pub(crate) fn render_strip(
         } else {
             2
         };
-        let b = sh.bands[bi];
-        *out = [b[0], b[1], b[2], 1.0];
+        *out = tint(sh.bands[bi], Some([w0, w1, w2]));
     }
 
     // ---- film filter: horizontal into per-pixel columns, then vertical

@@ -3,16 +3,19 @@
     blender -b scene.blend --python blender_export.py -- OUT_DIR [--scene NAME] [--camera NAME]
                                                                [--collection NAME ...]
 
-Writes OUT_DIR/scene.json, OUT_DIR/camera.json, OUT_DIR/style.json and OUT_DIR/meshes/*.obj, then:
+Writes OUT_DIR/scene.json, OUT_DIR/camera.json, OUT_DIR/style.json, OUT_DIR/meshes/*.obj and
+OUT_DIR/textures/*.pam, then:
 
     sculta-guide OUT_DIR/scene.json --camera OUT_DIR/camera.json --style OUT_DIR/style.json --out picture.png
 
 - Objects: the scene's mesh objects that render (or only those in the named collections). Each mesh is
-  written once, in local coordinates, as Blender triangulates it, with its corner normals; objects with
-  modifiers are written from their evaluated mesh. An object's group is its first collection's name.
-- Looks: a toon material (an Emission shader fed by a ColorRamp, with a Dot Product node giving the light)
-  becomes three bands with their stops and light; an Emission shader alone a flat colour; anything else
-  bands of its base colour.
+  written once, in local coordinates, as Blender triangulates it, with its corner normals and texture
+  coordinates; objects with modifiers are written from their evaluated mesh. Faces on several material
+  slots are marked `usemtl s<slot>`. An object's group is its first collection's name.
+- Looks, one per material slot used: a toon material (an Emission shader fed by a ColorRamp, with a Dot
+  Product node giving the light) becomes three bands with their stops and light, times its Image
+  Texture if it has one (and a Multiply Add after the image as texture_scale / texture_offset); an
+  Emission shader alone a flat colour; anything else bands of its base colour.
 - Camera: the scene camera (or the named one), at the scene's resolution.
 - Style: the crease angle, the film filter size and line widths from the view layer's Freestyle line sets
   (a set selecting creases only gives the crease width). Objects that the first line set leaves out by
@@ -52,11 +55,18 @@ def linear_to_srgb(c):
 
 
 def write_obj(path, me):
-    """Positions, Blender's triangles and their corner normals, as OBJ."""
+    """Positions, Blender's triangles, corner normals and texture coordinates, as OBJ. Faces on several
+    material slots follow `usemtl s<slot>`. Returns the slots used."""
     me.calc_loop_triangles()
     cn = me.corner_normals
-    nidx, normals, faces = {}, [], []
+    uvl = next((l for l in me.uv_layers if l.active_render), me.uv_layers.active)
+    nidx, normals, tidx, uvs, faces = {}, [], {}, [], []
+    used = sorted({t.material_index for t in me.loop_triangles}) or [0]
+    cur = None
     for t in me.loop_triangles:
+        if len(used) > 1 and t.material_index != cur:
+            cur = t.material_index
+            faces.append(f"usemtl s{cur}\n")
         corner = []
         for vi, li in zip(t.vertices, t.loops):
             n = cn[li].vector
@@ -65,18 +75,43 @@ def write_obj(path, me):
             if k is None:
                 k = nidx[key] = len(normals) + 1
                 normals.append(key)
-            corner.append(f"{vi + 1}//{k}")
+            if uvl is None:
+                corner.append(f"{vi + 1}//{k}")
+                continue
+            u = uvl.uv[li].vector
+            tk = (round(u.x, 7), round(u.y, 7))
+            ti = tidx.get(tk)
+            if ti is None:
+                ti = tidx[tk] = len(uvs) + 1
+                uvs.append(tk)
+            corner.append(f"{vi + 1}/{ti}/{k}")
         faces.append("f " + " ".join(corner) + "\n")
     with open(path, "w") as fh:
         fh.writelines(f"v {v.co.x:.9g} {v.co.y:.9g} {v.co.z:.9g}\n" for v in me.vertices)
+        fh.writelines(f"vt {x} {y}\n" for x, y in uvs)
         fh.writelines(f"vn {x} {y} {z}\n" for x, y, z in normals)
         fh.writelines(faces)
-    return len(me.loop_triangles)
+    return used
 
 
-def look_of(ob):
-    """The object's first material as a sculta-guide look."""
-    m = ob.material_slots[0].material if ob.material_slots else None
+def write_image(img, out, done):
+    """An image as PAM (8-bit display sRGB, straight alpha, top row first), written once."""
+    name = f"textures/{len(done):03d}.pam" if img.name not in done else done[img.name]
+    if img.name not in done:
+        w, h = img.size
+        px = list(img.pixels)
+        rows = [px[(y * w) * 4:(y * w + w) * 4] for y in range(h - 1, -1, -1)]
+        data = bytes(min(255, max(0, round(c * 255))) for row in rows for c in row)
+        os.makedirs(os.path.join(out, "textures"), exist_ok=True)
+        with open(os.path.join(out, name), "wb") as fh:
+            fh.write(f"P7\nWIDTH {w}\nHEIGHT {h}\nDEPTH 4\nMAXVAL 255\nTUPLTYPE RGB_ALPHA\nENDHDR\n".encode())
+            fh.write(data)
+        done[img.name] = name
+    return name
+
+
+def look_of(m, out, images):
+    """A material as a sculta-guide look."""
     if m is None:
         return {}
     if not m.use_nodes:
@@ -93,6 +128,13 @@ def look_of(ob):
         dot = next((n for n in nodes if n.type == "VECT_MATH" and n.operation == "DOT_PRODUCT"), None)
         if dot is not None:
             look["light"] = list(dot.inputs[1].default_value)
+        tex = next((n for n in nodes if n.type == "TEX_IMAGE" and n.image is not None), None)
+        if tex is not None:
+            look["texture"] = write_image(tex.image, out, images)
+            mad = next((n for n in nodes if n.type == "VECT_MATH" and n.operation == "MULTIPLY_ADD"), None)
+            if mad is not None:
+                look["texture_scale"] = list(mad.inputs[1].default_value)
+                look["texture_offset"] = list(mad.inputs[2].default_value)
         return look
     emission = next((n for n in nodes if n.type == "EMISSION"), None)
     if emission is not None:
@@ -153,7 +195,7 @@ def main():
         exclusive = linesets[0].collection_negation == "EXCLUSIVE"
         no_lines = {o.name for o in candidates if (o.name in members) == exclusive}
 
-    mesh_paths, shared, objects = [], {}, []
+    mesh_paths, shared, objects, images = [], {}, [], {}
     for ob in sorted(candidates, key=lambda o: o.name):
         if ob.type != "MESH" or ob.hide_render:
             continue
@@ -165,20 +207,25 @@ def main():
             me, key = ob.data, ob.data.name
         if key is None or key not in shared:
             path = f"meshes/m{len(mesh_paths):04d}.obj"
-            write_obj(os.path.join(out, path), me)
-            mesh_paths.append(path)
+            used = write_obj(os.path.join(out, path), me)
+            mesh_paths.append((path, used))
             if key is not None:
                 shared[key] = len(mesh_paths) - 1
         index = shared[key] if key is not None else len(mesh_paths) - 1
+        used = mesh_paths[index][1]
         if key is None:
             ob.evaluated_get(dg).to_mesh_clear()
         mw = ob.evaluated_get(dg).matrix_world
         entry = {"name": ob.name, "mesh": index, "matrix": [mw[r][c] for r in range(4) for c in range(4)]}
         if ob.users_collection:
             entry["group"] = ob.users_collection[0].name
-        look = look_of(ob)
-        if look:
-            entry["look"] = look
+        slot = lambda i: ob.material_slots[i].material if i < len(ob.material_slots) else None
+        if len(used) > 1:
+            entry["looks"] = {f"s{i}": look_of(slot(i), out, images) for i in used}
+        else:
+            look = look_of(slot(used[0]), out, images)
+            if look:
+                entry["look"] = look
         objects.append(entry)
 
     style = {"crease_angle_deg": math.degrees(fs.crease_angle), "filter_radius_px": scene.render.filter_size}
@@ -191,7 +238,7 @@ def main():
         style["passes"] = [{"no_lines": sorted(no_lines)}]  # its picture goes to --out
 
     with open(os.path.join(out, "scene.json"), "w") as f:
-        json.dump({"meshes": mesh_paths, "objects": objects}, f, indent=1)
+        json.dump({"meshes": [p for p, _ in mesh_paths], "objects": objects}, f, indent=1)
     with open(os.path.join(out, "camera.json"), "w") as f:
         json.dump(camera_json(cam, scene, dg), f, indent=1)
     with open(os.path.join(out, "style.json"), "w") as f:

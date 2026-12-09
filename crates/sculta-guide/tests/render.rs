@@ -207,6 +207,58 @@ fn a_scene_file_places_one_obj_mesh_many_times() {
 }
 
 #[test]
+fn faces_of_one_object_take_their_own_looks_and_images() {
+    let dir = std::env::temp_dir().join(format!("sculta-guide-looks-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    // one square, its two triangles under two materials, with texture coordinates
+    let obj = "v -0.5 0 -0.5\nv 0.5 0 -0.5\nv 0.5 0 0.5\nv -0.5 0 0.5\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 -1 0\n\
+               usemtl s0\nf 1/1/1 2/2/1 3/3/1\nusemtl s1\nf 1/1/1 3/3/1 4/4/1\n";
+    std::fs::write(dir.join("square.obj"), obj).unwrap();
+    // a 2 x 1 image: red on the left, blue on the right
+    std::fs::write(dir.join("rb.ppm"), b"P6 2 1 255\n\xff\x00\x00\x00\x00\xff").unwrap();
+    let json = r#"{
+        "meshes": ["square.obj"],
+        "objects": [
+            {"name": "two", "mesh": 0, "matrix": [1,0,0,-0.8, 0,1,0,0, 0,0,1,0, 0,0,0,1],
+             "looks": {"s0": {"flat": [1, 0, 0]}, "s1": {"flat": [0, 0, 1]}}},
+            {"name": "img", "mesh": 0, "matrix": [1,0,0,0.8, 0,1,0,0, 0,0,1,0, 0,0,0,1],
+             "look": {"flat": [1, 1, 1], "texture": "rb.ppm"}}
+        ]
+    }"#;
+    std::fs::write(dir.join("scene.json"), json).unwrap();
+    let scene = GuideScene::from_json_file(&dir.join("scene.json")).unwrap();
+    let bad =
+        r#"{"meshes": ["square.obj"], "objects": [{"name": "x", "mesh": 0, "looks": {"s9": {}}}]}"#;
+    let err = GuideScene::from_json_str(bad, &dir).err().unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(err.contains("s9"), "{err}");
+    assert_eq!((scene.looks.len(), scene.textures.len()), (4, 1));
+    let img = render_rgba(&scene, &front_camera(), &GuideStyle::default()).unwrap();
+    // the left square: red below its diagonal, blue above, and no line between them
+    let c = W / 2 - 26;
+    assert_eq!(px(&img, c + 8, W / 2 + 8), [255, 0, 0, 255]);
+    assert_eq!(px(&img, c - 8, W / 2 - 8), [0, 0, 255, 255]);
+    for y in W / 2 - 10..W / 2 + 10 {
+        for x in c - 10..c + 10 {
+            let p = px(&img, x, y);
+            assert!(
+                p[0].max(p[2]) > 100,
+                "no line inside the square: {p:?} at {x}, {y}"
+            );
+        }
+    }
+    // the right square: the image, red on the left, blue on the right
+    let (l, r) = (
+        px(&img, W / 2 + 26 - 8, W / 2),
+        px(&img, W / 2 + 26 + 8, W / 2),
+    );
+    assert!(
+        l[0] > l[2] + 40 && r[2] > r[0] + 40,
+        "left {l:?}, right {r:?}"
+    );
+}
+
+#[test]
 fn styles_reject_unknown_fields_and_read_options() {
     let style: GuideStyle = serde_json::from_str(
         r#"{"line_ends": "tapered", "mitre_joins": false, "passes": [{"out": "a.png"}]}"#,

@@ -6,11 +6,12 @@ core `sculta`, `sculta-mcp` and `sculta.wasm` gain no size or tokens.
 
 The renderer follows a common Blender setup for such pictures closely:
 
-- **Shading:** an emission-only toon material. Each object has three constant bands of `(N·L + 1) / 2`
-  against a camera-space light, as from a ColorRamp, or one flat colour. It also matches the GPU's
-  details:
+- **Shading:** an emission-only toon material. Each face has three constant bands of `(N·L + 1) / 2`
+  against a camera-space light, as from a ColorRamp, or one flat colour. Either can be multiplied by an
+  image (a sticker). It also matches the GPU's details:
   - shading normals packed to 10-bit signed components;
-  - the ramp read through Blender's 257-entry table.
+  - the ramp read through Blender's 257-entry table;
+  - images filtered like EEVEE's "Cubic" interpolation.
 - **Lines:** Freestyle's visible lines, with Freestyle's own selection and visibility rules:
   - borders;
   - sharp and smooth silhouettes;
@@ -23,6 +24,10 @@ The renderer follows a common Blender setup for such pictures closely:
 One run can write several pictures of a scene (**passes**), each with its own objects. Objects can be
 drawn without lines, or cut out as holdouts. Typical passes are the parts, an x-ray layer, the parts in
 front of it, and the arrows, composited later.
+
+A picture depends only on its scene, camera and style. The platform, the thread count and the order the
+strips finish in make no difference: transcendental functions come from `libm`, so every platform rounds
+alike.
 
 ## Build and run
 
@@ -52,14 +57,19 @@ The library has the same entry points: `GuideScene::from_json_file`, `GuideScene
       "name": "bracket.01", "group": "parts", "mesh": 0,
       "matrix": [1,0,0,0.3, 0,1,0,0, 0,0,1,0.01, 0,0,0,1],
       "look": {"bands": [[0.28,0.28,0.28], [0.46,0.46,0.46], [0.79,0.79,0.79]], "band_edges": [0.52, 0.78]}
+    },
+    {
+      "name": "servo.01", "mesh": 1,
+      "looks": {"s0": {"color": [0.1, 0.1, 0.1]},
+                "s1": {"bands": [[0.7,0.7,0.7], [0.87,0.87,0.87], [1,1,1]], "texture": "textures/sticker.pam"}}
     }
   ]
 }
 ```
 
 - `meshes`: Wavefront OBJ files, relative to the scene file. Each is parsed once, however many objects
-  place it. The reader handles `v`, `vn` and `f` faces in any of the forms `v`, `v/vt`, `v//vn` and
-  `v/vt/vn`. Negative indices work, and n-gons are split into fans.
+  place it. The reader handles `v`, `vt`, `vn`, `usemtl` and `f` faces in any of the forms `v`,
+  `v/vt`, `v//vn` and `v/vt/vn`. Negative indices work, and n-gons are split into fans.
   - Vertices are kept as written. Lines are found after merging vertices that share a position within
     each object, as Freestyle does.
   - Corner normals (`vn`) shade the triangles and give smooth silhouettes. A face without them is
@@ -73,6 +83,15 @@ The library has the same entry points: `GuideScene::from_json_file`, `GuideScene
   - `color`: a display sRGB colour; the style's `band_scale` and `band_lift` turn it into bands.
 
   `light` and `band_edges` override the style's. With no `look`, the object is grey.
+
+  `texture` multiplies the colour by an image: a binary PPM (`P6`) or PAM (`P7`, RGB or RGB_ALPHA) path
+  relative to the scene file, 8-bit display sRGB. Each band becomes `band * (texel * texture_scale +
+  texture_offset)`. Texels are linear and premultiplied by alpha (as Blender's GPU textures hold a
+  straight-alpha image whose alpha output is unused), repeat, and are filtered by a cubic B-spline (EEVEE's
+  "Cubic"). The faces need texture coordinates (`vt`).
+- `looks`: optional, looks of the faces under OBJ `usemtl` names, for an object in several colours. Faces
+  under other names, or none, take `look`. Lines are found across the whole object, so colours meet
+  without a line between them.
 
 The camera is Sculta's camera JSON: `eye`, `target`, `up`, `width`, `height`, and `ortho_height` or
 `fov_y_degrees`.
@@ -131,9 +150,11 @@ sculta-guide out/scene.json --camera out/camera.json --style out/style.json --ou
 
 It exports:
 
-- each mesh once, in local coordinates, as Blender triangulates it, with its corner normals;
-- each object's placement, its group (its first collection) and its look:
-  - a ColorRamp toon material becomes bands, with the material's stops and light;
+- each mesh once, in local coordinates, as Blender triangulates it, with its corner normals and texture
+  coordinates, and `usemtl s<slot>` where its faces use several material slots;
+- each object's placement, its group (its first collection) and a look per material slot it uses:
+  - a ColorRamp toon material becomes bands, with the material's stops and light, times its image if it
+    has one;
   - an Emission shader becomes a flat colour;
   - any other material becomes bands of its base colour;
 - the camera;
@@ -167,4 +188,6 @@ What still differs:
   that `sculta-guide` cuts exactly.
 - **Sharp turns.** Freestyle narrows the stroke to a point at turns sharper than 120°;
   `sculta-guide` leaves them round.
+- **Images.** EEVEE picks a mipmap level for each pixel and filters with the GPU's limited precision;
+  `sculta-guide` filters the full image at every sample.
 - **Blender's own noise.** Its dither, float32 coin flips on flush faces, and EEVEE z-fighting.

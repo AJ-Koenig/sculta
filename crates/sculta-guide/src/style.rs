@@ -104,9 +104,9 @@ pub enum LineEnds {
     Tapered,
 }
 
-/// An object's look: toon bands, a flat colour, or bands derived from one colour.
+/// A face's look: toon bands, a flat colour, or bands derived from one colour, optionally times an image.
 ///
-/// With none of `bands`, `flat` and `color`, the object is drawn in grey bands.
+/// With none of `bands`, `flat` and `color`, the face is drawn in grey bands.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Look {
@@ -121,6 +121,15 @@ pub struct Look {
     pub light: Option<[f64; 3]>,
     /// The band thresholds (default: the style's).
     pub band_edges: Option<[f64; 2]>,
+    /// An image multiplying the colour (a sticker): each band becomes `band * (texel * texture_scale +
+    /// texture_offset)`. In a scene file, a binary PPM or PAM path relative to the file, 8-bit display
+    /// sRGB; texels are linear and premultiplied by alpha, repeat, and are filtered like Blender's "Cubic"
+    /// interpolation. Faces need texture coordinates.
+    pub texture: Option<String>,
+    /// See [`Look::texture`] (default: 1).
+    pub texture_scale: Option<[f64; 3]>,
+    /// See [`Look::texture`] (default: 0), linear RGB.
+    pub texture_offset: Option<[f64; 3]>,
 }
 
 /// One picture of a multi-picture run.
